@@ -19,6 +19,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   late final DatabaseHelper _db;
   List<_GroupSummaryItem> _items = const [];
   bool _isLoading = true;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -28,30 +29,39 @@ class _GroupsScreenState extends State<GroupsScreen> {
   }
 
   Future<void> _loadGroups() async {
-    final groups = await _db.getGroups();
-    final items = <_GroupSummaryItem>[];
+    try {
+      final groups = await _db.getGroups();
+      final items = <_GroupSummaryItem>[];
 
-    for (final group in groups) {
-      final groupId = group.id!;
-      final members = await _db.getMembersByGroup(groupId);
-      final expenses = await _db.getExpensesByGroup(groupId);
-      final totalExpense = expenses
-          .where((e) => !e.isSettlement)
-          .fold<double>(0, (sum, e) => sum + e.totalAmount);
-      items.add(
-        _GroupSummaryItem(
-          group: group,
-          memberCount: members.length,
-          totalExpense: totalExpense,
-        ),
-      );
+      for (final group in groups) {
+        final groupId = group.id!;
+        final members = await _db.getMembersByGroup(groupId);
+        final expenses = await _db.getExpensesByGroup(groupId);
+        final totalExpense = expenses
+            .where((e) => !e.isSettlement)
+            .fold<double>(0, (sum, e) => sum + e.totalAmount);
+        items.add(
+          _GroupSummaryItem(
+            group: group,
+            memberCount: members.length,
+            totalExpense: totalExpense,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _items = items;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Veriler yüklenirken hata oluştu:\n$error';
+      });
     }
-
-    if (!mounted) return;
-    setState(() {
-      _items = items;
-      _isLoading = false;
-    });
   }
 
   Future<void> _showCreateGroupDialog() async {
@@ -114,6 +124,36 @@ class _GroupsScreenState extends State<GroupsScreen> {
       appBar: AppBar(title: const Text('Harcama Bölüştürme')),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
+          : _errorMessage != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 56,
+                      color: colorScheme.error,
+                    ),
+                    const SizedBox(height: 12),
+                    SelectableText(_errorMessage!, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _isLoading = true;
+                          _errorMessage = null;
+                        });
+                        _loadGroups();
+                      },
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Tekrar Dene'),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : _items.isEmpty
           ? Center(
               child: Padding(

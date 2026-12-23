@@ -19,7 +19,7 @@ android {
         applicationId = "com.example.harcama_bolusturme"
         // Google ML Kit Text Recognition requires minSdk >= 21; Flutter's default is 24.
         minSdk = maxOf(flutter.minSdkVersion, 21)
-        targetSdk = maxOf(flutter.targetSdkVersion, 36)
+        targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
@@ -30,15 +30,11 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // Signing with debug keys so the release APK can be installed directly on test devices.
             signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
+            // Disable R8/shrinking so ML Kit MlKitInitProvider, sqflite and plugin classes are kept at startup.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 
