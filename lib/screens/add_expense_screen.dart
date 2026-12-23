@@ -1,3 +1,4 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/database_helper.dart';
@@ -7,6 +8,8 @@ import '../models/group.dart';
 import '../models/member.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
+import '../services/ocr_service.dart';
+import '../widgets/receipt_image_viewer.dart';
 
 enum _SplitMode { equal, custom }
 
@@ -16,11 +19,13 @@ class AddExpenseScreen extends StatefulWidget {
     required this.group,
     required this.members,
     required this.databaseHelper,
+    this.ocrService,
   });
 
   final Group group;
   final List<Member> members;
   final DatabaseHelper databaseHelper;
+  final OcrService? ocrService;
 
   @override
   State<AddExpenseScreen> createState() => _AddExpenseScreenState();
@@ -39,10 +44,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   _SplitMode _splitMode = _SplitMode.equal;
   String? _receiptImagePath;
   bool _isSaving = false;
+  bool _isScanning = false;
+  late final OcrService _ocrService;
 
   @override
   void initState() {
     super.initState();
+    _ocrService = widget.ocrService ?? OcrService();
     _selectedCategory = ExpenseCategories.all.first;
     _selectedDate = DateTime.now();
     _selectedPayerId = widget.members.isNotEmpty
@@ -68,6 +76,75 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   void _onAmountChanged() {
     setState(() {});
+  }
+
+  Future<void> _openReceiptScanSheet() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Kamera ile Çek'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Galeriden Seç'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (source == null || !mounted) return;
+    await _scanReceiptFrom(source);
+  }
+
+  Future<void> _scanReceiptFrom(ImageSource source) async {
+    setState(() => _isScanning = true);
+    try {
+      final result = await _ocrService.scanReceipt(source);
+      if (result == null || !mounted) return;
+
+      final parsed = result.parsedReceipt;
+      final filledFields = <String>[];
+
+      setState(() {
+        _receiptImagePath = result.imagePath;
+        if (parsed.merchantName != null && parsed.merchantName!.isNotEmpty) {
+          _titleController.text = parsed.merchantName!;
+          filledFields.add('başlık');
+        }
+        if (parsed.totalAmount != null) {
+          _amountController.text = parsed.totalAmount!
+              .toStringAsFixed(2)
+              .replaceAll('.', ',');
+          filledFields.add('tutar');
+        }
+        if (parsed.date != null) {
+          _selectedDate = parsed.date!;
+          filledFields.add('tarih');
+        }
+      });
+
+      final message = filledFields.isEmpty
+          ? 'Fiş eklendi ancak metin okunamadı. Bilgileri elle girebilirsiniz.'
+          : 'Fiş tarandı! Otomatik doldurulan alanlar: ${filledFields.join(', ')}.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } on OcrException catch (e) {
+      if (!mounted) return;
+      _showError(e.message);
+    } finally {
+      if (mounted) {
+        setState(() => _isScanning = false);
+      }
+    }
   }
 
   Future<void> _pickDate() async {
@@ -196,6 +273,80 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.document_scanner_outlined,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Fiş Tara (Kamera / Galeri)',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: _isScanning ? null : _openReceiptScanSheet,
+                          icon: _isScanning
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.camera_alt_outlined, size: 18),
+                          label: Text(_isScanning ? 'Taranıyor...' : 'Tara'),
+                        ),
+                      ],
+                    ),
+                    if (_receiptImagePath != null) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.receipt_long_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Fiş Görselini İncele'),
+                            onPressed: () {
+                              ReceiptImageViewer.show(
+                                context,
+                                imagePath: _receiptImagePath!,
+                                title: _titleController.text.trim().isEmpty
+                                    ? 'Taranan Fiş'
+                                    : _titleController.text.trim(),
+                              );
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'Fiş görselini kaldır',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              setState(() => _receiptImagePath = null);
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _titleController,
               textCapitalization: TextCapitalization.sentences,
