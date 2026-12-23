@@ -10,6 +10,7 @@ import '../services/formatters.dart';
 import '../widgets/receipt_image_viewer.dart';
 import '../widgets/settlement_view.dart';
 import 'add_expense_screen.dart';
+import 'stats_screen.dart';
 
 class GroupDetailScreen extends StatefulWidget {
   const GroupDetailScreen({
@@ -213,6 +214,44 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     );
   }
 
+  Future<void> _handleSettle(DebtTransfer transfer) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ödemeyi Onayla'),
+        content: Text(
+          '${transfer.fromMember.name} kişisinin ${transfer.toMember.name} '
+          'kişisine ${formatCurrency(transfer.amount)} ödemesini kaydetmek '
+          'istiyor musunuz?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Onayla'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await widget.databaseHelper.insertSettlement(
+      groupId: widget.group.id!,
+      fromMemberId: transfer.fromMember.id!,
+      toMemberId: transfer.toMember.id!,
+      amount: transfer.amount,
+    );
+    if (!mounted) return;
+    await _loadData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Ödeme kaydedildi.')));
+  }
+
   IconData _categoryIcon(String category, bool isSettlement) {
     if (isSettlement) return Icons.handshake_outlined;
     return switch (category) {
@@ -258,8 +297,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
             : TabBarView(
                 children: [
                   _buildExpensesTab(memberMap),
-                  SettlementView(summary: debtSummary),
-                  _buildStatsPlaceholder(),
+                  SettlementView(summary: debtSummary, onSettle: _handleSettle),
+                  StatsScreen(members: _members, expenses: _expenses),
                 ],
               ),
         floatingActionButton: FloatingActionButton.extended(
@@ -387,40 +426,6 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildStatsPlaceholder() {
-    final total = _expenses
-        .where((e) => !e.isSettlement)
-        .fold<double>(0, (sum, e) => sum + e.totalAmount);
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.pie_chart_outline, size: 48),
-                const SizedBox(height: 12),
-                Text(
-                  'Toplam Harcama: ${formatCurrency(total)}',
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Detaylı grafikler bir sonraki güncellemede eklenecektir.',
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
