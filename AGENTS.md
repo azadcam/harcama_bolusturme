@@ -42,6 +42,19 @@ Kurallar:
   - `docs: ...` (dokümantasyon değişiklikleri)
   - `ci: ...` (CI/CD iş akışı değişiklikleri)
 
+### Otomatik `gh` CLI Geliştirme Akışı
+
+Tüm özellik, düzeltme ve bakım işlerinde manuel GitHub arayüzü adımı olmadan şu standart döngü uygulanır:
+
+1. `git checkout main && git pull origin main && git checkout -b <dal-adi>` ile güncel `main` dalından yeni dal aç.
+2. Geliştirmeyi ve ilgili birim/widget testlerini tamamla.
+3. Yerel doğrulamaları çalıştır (`dart format .`, `flutter analyze`, `flutter test`); sıfır hata ve sıfır uyarı almadan ilerleme.
+4. Conventional Commits formatında commit at ve `git push -u origin <dal-adi>` ile gönder.
+5. `gh pr create --base main --head <dal-adi> --title "<baslik>" --body "<ozet>"` ile Pull Request aç.
+6. `gh pr checks --watch` ile GitHub Actions CI kontrollerini bekle. Kırmızı yanarsa `gh run view <run-id> --log-failed` ile hatayı incele, aynı dalda düzelt, yerel doğrulamalardan geçirip tekrar push'la ve yeşil olana kadar takip et.
+7. Tüm CI kontrolleri yeşil olunca `gh pr merge --squash --delete-branch` ile PR'ı birleştir ve uzak dalı sil.
+8. `git checkout main && git pull origin main` ile yerel `main` dalını eşitle.
+
 ## 4. Zorunlu Doğrulama Adımları
 
 Her görev/değişiklik tamamlandığında, commit veya PR öncesinde aşağıdaki üç komutun **tamamı** hatasız geçmelidir:
