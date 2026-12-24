@@ -1,8 +1,15 @@
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/database_helper.dart';
+import 'data/ortak_repository.dart';
+import 'data/supabase_ortak_repository.dart';
+import 'screens/auth_screen.dart';
 import 'screens/groups_screen.dart';
+import 'screens/profile_screen.dart';
+import 'services/supabase_config.dart';
+import 'services/theme_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,27 +55,125 @@ Future<void> main() async {
 
   try {
     await initializeDateFormatting('tr_TR');
-    runApp(const HarcamaBolusturmeApp());
+    final themeController = ThemeController();
+    await themeController.load();
+
+    OrtakRepository? repository;
+    if (SupabaseConfig.isConfigured) {
+      await Supabase.initialize(
+        url: SupabaseConfig.url,
+        publishableKey: SupabaseConfig.anonKey,
+      );
+      repository = SupabaseOrtakRepository(Supabase.instance.client);
+    }
+
+    runApp(
+      HarcamaBolusturmeApp(
+        repository: repository,
+        themeController: themeController,
+      ),
+    );
   } catch (error, stackTrace) {
     runApp(_StartupErrorApp(error: error, stackTrace: stackTrace));
   }
 }
 
-class HarcamaBolusturmeApp extends StatelessWidget {
-  const HarcamaBolusturmeApp({super.key, this.databaseHelper});
+class HarcamaBolusturmeApp extends StatefulWidget {
+  const HarcamaBolusturmeApp({
+    super.key,
+    this.databaseHelper,
+    this.repository,
+    this.themeController,
+  });
 
   final DatabaseHelper? databaseHelper;
+  final OrtakRepository? repository;
+  final ThemeController? themeController;
+
+  @override
+  State<HarcamaBolusturmeApp> createState() => _HarcamaBolusturmeAppState();
+}
+
+class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
+  late final ThemeController _themeController;
+  late bool _isSignedIn;
+
+  @override
+  void initState() {
+    super.initState();
+    _themeController = widget.themeController ?? ThemeController();
+    _isSignedIn = widget.repository?.isSignedIn ?? false;
+  }
+
+  void _refreshAuthState() {
+    setState(() {
+      _isSignedIn = widget.repository?.isSignedIn ?? false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Harcama Bölüştürme',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+    final repo = widget.repository;
+
+    return AnimatedBuilder(
+      animation: _themeController,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'Ortak',
+          debugShowCheckedModeBanner: false,
+          themeMode: _themeController.themeMode,
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF0F766E),
+              brightness: Brightness.light,
+            ),
+          ),
+          darkTheme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF0F766E),
+              brightness: Brightness.dark,
+            ),
+          ),
+          home: widget.databaseHelper != null
+              ? GroupsScreen(databaseHelper: widget.databaseHelper)
+              : repo == null
+              ? const _MissingConfigScreen()
+              : _isSignedIn
+              ? ProfileScreen(
+                  repository: repo,
+                  themeController: _themeController,
+                  onSignedOut: _refreshAuthState,
+                )
+              : AuthScreen(
+                  repository: repo,
+                  onAuthenticated: _refreshAuthState,
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _MissingConfigScreen extends StatelessWidget {
+  const _MissingConfigScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ortak')),
+      body: const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Supabase yapılandırması bulunamadı.\n'
+            'Lütfen uygulamayı --dart-define-from-file=dart_defines.json '
+            'parametresiyle çalıştırın.',
+            textAlign: TextAlign.center,
+          ),
+        ),
       ),
-      home: GroupsScreen(databaseHelper: databaseHelper),
     );
   }
 }
@@ -82,7 +187,7 @@ class _StartupErrorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Harcama Bölüştürme',
+      title: 'Ortak',
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         body: SafeArea(

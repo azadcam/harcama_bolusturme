@@ -1,0 +1,662 @@
+import 'dart:async';
+
+import 'package:harcama_bolusturme/data/ortak_repository.dart';
+import 'package:harcama_bolusturme/models/activity_log.dart';
+import 'package:harcama_bolusturme/models/expense.dart';
+import 'package:harcama_bolusturme/models/friendship.dart';
+import 'package:harcama_bolusturme/models/shared_group.dart';
+import 'package:harcama_bolusturme/models/user_profile.dart';
+import 'package:harcama_bolusturme/services/iban_helper.dart';
+
+class FakeOrtakRepository implements OrtakRepository {
+  FakeOrtakRepository({bool signedInInitially = false}) {
+    final now = DateTime.now();
+    profiles['u1'] = UserProfile(
+      id: 'u1',
+      fullName: 'Ali Yılmaz',
+      email: 'ali@example.com',
+      userCode: 'ORT-1001',
+      iban: 'TR330006100519786457841326',
+      bankName: 'Ziraat Bankası',
+      ibanHolderName: 'Ali Yılmaz',
+      createdAt: now,
+    );
+    profiles['u2'] = UserProfile(
+      id: 'u2',
+      fullName: 'Ayşe Demir',
+      email: 'ayse@example.com',
+      userCode: 'ORT-2002',
+      iban: 'TR440006200123456789012345',
+      bankName: 'Garanti BBVA',
+      ibanHolderName: 'Ayşe Demir',
+      createdAt: now,
+    );
+    profiles['u3'] = UserProfile(
+      id: 'u3',
+      fullName: 'Mehmet Kaya',
+      email: 'mehmet@example.com',
+      userCode: 'ORT-3003',
+      createdAt: now,
+    );
+
+    if (signedInInitially) {
+      _currentUserId = 'u1';
+    }
+  }
+
+  final Map<String, UserProfile> profiles = {};
+  final List<Friendship> friendships = [];
+  final List<SharedGroup> groups = [];
+  final List<SharedGroupMember> members = [];
+  final List<SharedExpense> expenses = [];
+  final List<SharedExpenseSplit> splits = [];
+  final List<SettlementRequestInfo> settlementRequests = [];
+  final List<ActivityLog> activityLogs = [];
+
+  final _authController = StreamController<String?>.broadcast();
+  final Map<String, StreamController<void>> _groupStreams = {};
+  int _counter = 100;
+  String? _currentUserId;
+
+  String _nextId(String prefix) => '$prefix-${++_counter}';
+
+  void seedSampleGroup({
+    String groupId = 'g1',
+    String name = 'Ev Arkadaşları',
+    String inviteCode = 'EV2026',
+    bool withExpense = true,
+  }) {
+    final now = DateTime.now();
+    groups.add(
+      SharedGroup(
+        id: groupId,
+        name: name,
+        inviteCode: inviteCode,
+        createdBy: 'u1',
+        createdAt: now,
+      ),
+    );
+    final m1 = SharedGroupMember(
+      id: 'm1-$groupId',
+      groupId: groupId,
+      userId: 'u1',
+      displayName: 'Ali Yılmaz',
+      joinedAt: now,
+    );
+    final m2 = SharedGroupMember(
+      id: 'm2-$groupId',
+      groupId: groupId,
+      userId: 'u2',
+      displayName: 'Ayşe Demir',
+      joinedAt: now,
+    );
+    members.addAll([m1, m2]);
+
+    if (withExpense) {
+      expenses.add(
+        SharedExpense(
+          id: 'e1-$groupId',
+          groupId: groupId,
+          payerMemberId: m2.id,
+          title: 'Market Alışverişi',
+          totalAmount: 200,
+          category: 'Market',
+          date: now,
+          createdBy: 'u2',
+          createdAt: now,
+        ),
+      );
+      splits.addAll([
+        SharedExpenseSplit(
+          id: 's1-$groupId',
+          expenseId: 'e1-$groupId',
+          memberId: m1.id,
+          shareAmount: 100,
+        ),
+        SharedExpenseSplit(
+          id: 's2-$groupId',
+          expenseId: 'e1-$groupId',
+          memberId: m2.id,
+          shareAmount: 100,
+        ),
+      ]);
+      activityLogs.add(
+        ActivityLog(
+          id: 'a1-$groupId',
+          groupId: groupId,
+          actorName: 'Ayşe Demir',
+          actionType: 'expense_added',
+          description: 'Ayşe Demir "Market Alışverişi" harcamasını ekledi.',
+          amount: 200,
+          createdAt: now,
+        ),
+      );
+    }
+  }
+
+  void switchCurrentUser(String userId) {
+    _currentUserId = userId;
+    _authController.add(_currentUserId);
+  }
+
+  @override
+  String? get currentUserId => _currentUserId;
+
+  @override
+  bool get isSignedIn => _currentUserId != null;
+
+  @override
+  Stream<String?> authStateChanges() => _authController.stream;
+
+  @override
+  Future<UserProfile> signIn({
+    required String email,
+    required String password,
+  }) async {
+    final normalized = email.trim().toLowerCase();
+    final match = profiles.values
+        .where((p) => p.email.toLowerCase() == normalized)
+        .firstOrNull;
+    if (match == null) {
+      throw const OrtakException('E-posta veya şifre hatalı.');
+    }
+    _currentUserId = match.id;
+    _authController.add(_currentUserId);
+    return match;
+  }
+
+  @override
+  Future<UserProfile?> signUp({
+    required String fullName,
+    required String email,
+    required String password,
+  }) async {
+    final id = _nextId('u');
+    final profile = UserProfile(
+      id: id,
+      fullName: fullName.trim(),
+      email: email.trim(),
+      userCode: 'ORT-${4000 + _counter}',
+      createdAt: DateTime.now(),
+    );
+    profiles[id] = profile;
+    _currentUserId = id;
+    _authController.add(_currentUserId);
+    return profile;
+  }
+
+  @override
+  Future<void> signOut() async {
+    _currentUserId = null;
+    _authController.add(null);
+  }
+
+  @override
+  Future<UserProfile?> getMyProfile() async {
+    final uid = _currentUserId;
+    if (uid == null) return null;
+    return profiles[uid];
+  }
+
+  @override
+  Future<UserProfile> updateMyProfile({
+    required String fullName,
+    String? iban,
+    String? bankName,
+    String? ibanHolderName,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açık değil.');
+    final current = profiles[uid]!;
+    final normalizedIban = iban == null || iban.trim().isEmpty
+        ? null
+        : IbanHelper.normalize(iban);
+    if (normalizedIban != null &&
+        !IbanHelper.isValidTurkishIban(normalizedIban)) {
+      throw const OrtakException(
+        'IBAN TR ile başlamalı ve toplam 26 karakter (TR + 24 rakam) olmalıdır.',
+      );
+    }
+    final updated = current.copyWith(
+      fullName: fullName.trim(),
+      iban: normalizedIban,
+      clearIban: normalizedIban == null,
+      bankName: bankName?.trim().isEmpty ?? true ? null : bankName!.trim(),
+      clearBankName: bankName?.trim().isEmpty ?? true,
+      ibanHolderName: ibanHolderName?.trim().isEmpty ?? true
+          ? null
+          : ibanHolderName!.trim(),
+      clearIbanHolderName: ibanHolderName?.trim().isEmpty ?? true,
+    );
+    profiles[uid] = updated;
+    return updated;
+  }
+
+  @override
+  Future<PublicUserLookup?> searchUserByCode(String userCode) async {
+    final target = userCode.trim().toUpperCase();
+    final profile = profiles.values
+        .where((p) => p.userCode.toUpperCase() == target)
+        .firstOrNull;
+    if (profile == null) return null;
+    return PublicUserLookup(
+      id: profile.id,
+      fullName: profile.fullName,
+      userCode: profile.userCode,
+    );
+  }
+
+  @override
+  Future<List<Friendship>> getFriends() async => List.of(friendships);
+
+  @override
+  Future<void> addFriendByUserId(String friendUserId) async {
+    if (friendships.any((f) => f.friendId == friendUserId)) {
+      throw const OrtakException('Bu kullanıcı zaten arkadaş listenizde.');
+    }
+    final profile = profiles[friendUserId];
+    if (profile == null) throw const OrtakException('Kullanıcı bulunamadı.');
+    friendships.add(
+      Friendship(
+        id: _nextId('f'),
+        friendId: profile.id,
+        fullName: profile.fullName,
+        userCode: profile.userCode,
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeFriend(String friendshipId) async {
+    friendships.removeWhere((f) => f.id == friendshipId);
+  }
+
+  @override
+  Future<List<SharedGroupDetailData>> getGroupsWithDetails({
+    bool includeArchived = true,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) return const [];
+    final myGroupIds = members
+        .where((m) => m.userId == uid)
+        .map((m) => m.groupId)
+        .toSet();
+    final list = groups
+        .where(
+          (g) =>
+              myGroupIds.contains(g.id) && (includeArchived || !g.isArchived),
+        )
+        .toList();
+    final result = <SharedGroupDetailData>[];
+    for (final group in list) {
+      result.add(await getGroupDetail(group.id));
+    }
+    return result;
+  }
+
+  @override
+  Future<SharedGroupDetailData> getGroupDetail(String groupId) async {
+    final group = groups.firstWhere((g) => g.id == groupId);
+    final groupMembers = members.where((m) => m.groupId == groupId).toList();
+    final groupExpenses = expenses.where((e) => e.groupId == groupId).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final expenseIds = groupExpenses.map((e) => e.id).toSet();
+    final groupSplits = splits
+        .where((s) => expenseIds.contains(s.expenseId))
+        .toList();
+    final groupRequests =
+        settlementRequests.where((r) => r.groupId == groupId).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final memberProfiles = <String, UserProfile>{
+      for (final m in groupMembers)
+        if (m.userId != null && profiles.containsKey(m.userId))
+          m.userId!: profiles[m.userId]!,
+    };
+    return SharedGroupDetailData(
+      group: group,
+      members: groupMembers,
+      expenses: groupExpenses,
+      splits: groupSplits,
+      settlementRequests: groupRequests,
+      memberProfiles: memberProfiles,
+    );
+  }
+
+  @override
+  Future<SharedGroup> createGroup({
+    required String name,
+    required List<GroupMemberDraft> initialMembers,
+  }) async {
+    final uid = _currentUserId!;
+    final me = profiles[uid]!;
+    final group = SharedGroup(
+      id: _nextId('g'),
+      name: name.trim(),
+      inviteCode: 'K${10000 + _counter}'.substring(0, 6),
+      createdBy: uid,
+      createdAt: DateTime.now(),
+    );
+    groups.insert(0, group);
+    members.add(
+      SharedGroupMember(
+        id: _nextId('m'),
+        groupId: group.id,
+        userId: uid,
+        displayName: me.fullName,
+        joinedAt: DateTime.now(),
+      ),
+    );
+    for (final draft in initialMembers) {
+      if (draft.userId == uid) continue;
+      members.add(
+        SharedGroupMember(
+          id: _nextId('m'),
+          groupId: group.id,
+          userId: draft.userId,
+          displayName: draft.displayName,
+          isGuest: draft.isGuest || draft.userId == null,
+          joinedAt: DateTime.now(),
+        ),
+      );
+    }
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: group.id,
+        actorName: me.fullName,
+        actionType: 'group_created',
+        description: '${me.fullName} "${group.name}" grubunu oluşturdu.',
+        createdAt: DateTime.now(),
+      ),
+    );
+    return group;
+  }
+
+  @override
+  Future<SharedGroup> joinGroupByInviteCode(String inviteCode) async {
+    final code = inviteCode.trim().toUpperCase();
+    final group = groups
+        .where((g) => g.inviteCode.toUpperCase() == code)
+        .firstOrNull;
+    if (group == null) {
+      throw const OrtakException('Bu davet koduna sahip bir grup bulunamadı.');
+    }
+    final uid = _currentUserId!;
+    if (!members.any((m) => m.groupId == group.id && m.userId == uid)) {
+      final me = profiles[uid]!;
+      members.add(
+        SharedGroupMember(
+          id: _nextId('m'),
+          groupId: group.id,
+          userId: uid,
+          displayName: me.fullName,
+          joinedAt: DateTime.now(),
+        ),
+      );
+      _notifyGroup(group.id);
+    }
+    return group;
+  }
+
+  @override
+  Future<void> setGroupArchived({
+    required String groupId,
+    required bool isArchived,
+  }) async {
+    final index = groups.indexWhere((g) => g.id == groupId);
+    if (index >= 0) {
+      groups[index] = groups[index].copyWith(isArchived: isArchived);
+      _notifyGroup(groupId);
+    }
+  }
+
+  @override
+  Future<void> addGroupMember({
+    required String groupId,
+    required GroupMemberDraft draft,
+  }) async {
+    members.add(
+      SharedGroupMember(
+        id: _nextId('m'),
+        groupId: groupId,
+        userId: draft.userId,
+        displayName: draft.displayName,
+        isGuest: draft.isGuest || draft.userId == null,
+        joinedAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<void> removeGroupMember({
+    required String groupId,
+    required String memberId,
+  }) async {
+    members.removeWhere((m) => m.groupId == groupId && m.id == memberId);
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<String?> uploadReceiptImage({
+    required String groupId,
+    required String localFilePath,
+  }) async {
+    return localFilePath;
+  }
+
+  @override
+  Future<String?> resolveReceiptUrl(String? storedPathOrUrl) async =>
+      storedPathOrUrl;
+
+  @override
+  Future<void> addExpenseWithSplits({
+    required String groupId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required SplitType splitType,
+    required DateTime date,
+    String? receiptImageUrl,
+    required List<ExpenseSplitDraft> splits,
+  }) async {
+    final expenseId = _nextId('e');
+    final me = profiles[_currentUserId!];
+    expenses.insert(
+      0,
+      SharedExpense(
+        id: expenseId,
+        groupId: groupId,
+        payerMemberId: payerMemberId,
+        title: title.trim(),
+        totalAmount: totalAmount,
+        category: category,
+        splitType: splitType,
+        date: date,
+        receiptImageUrl: receiptImageUrl,
+        createdBy: _currentUserId,
+        createdAt: DateTime.now(),
+      ),
+    );
+    for (final s in splits) {
+      this.splits.add(
+        SharedExpenseSplit(
+          id: _nextId('s'),
+          expenseId: expenseId,
+          memberId: s.memberId,
+          shareAmount: s.shareAmount,
+          sharePercent: s.sharePercent,
+        ),
+      );
+    }
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'expense_added',
+        description:
+            '${me?.fullName ?? 'Üye'} "${title.trim()}" harcamasını ekledi.',
+        amount: totalAmount,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<void> deleteExpense({
+    required String groupId,
+    required String expenseId,
+  }) async {
+    expenses.removeWhere((e) => e.id == expenseId && e.groupId == groupId);
+    splits.removeWhere((s) => s.expenseId == expenseId);
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<void> createSettlementRequest({
+    required String groupId,
+    required String fromMemberId,
+    required String toMemberId,
+    required double amount,
+  }) async {
+    final me = profiles[_currentUserId!];
+    settlementRequests.insert(
+      0,
+      SettlementRequestInfo(
+        id: _nextId('sr'),
+        groupId: groupId,
+        fromMemberId: fromMemberId,
+        toMemberId: toMemberId,
+        amount: amount,
+        status: 'pending',
+        createdAt: DateTime.now(),
+      ),
+    );
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'settlement_requested',
+        description: '${me?.fullName ?? 'Üye'} ödeme yaptığını bildirdi.',
+        amount: amount,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<void> approveSettlementRequest(String requestId) async {
+    final index = settlementRequests.indexWhere((r) => r.id == requestId);
+    if (index < 0) return;
+    final req = settlementRequests[index];
+    if (!req.isPending) return;
+
+    final expenseId = _nextId('e');
+    expenses.insert(
+      0,
+      SharedExpense(
+        id: expenseId,
+        groupId: req.groupId,
+        payerMemberId: req.fromMemberId,
+        title: 'Borç Ödemesi',
+        totalAmount: req.amount,
+        category: ExpenseCategories.settlement,
+        splitType: SplitType.custom,
+        date: DateTime.now(),
+        isSettlement: true,
+        createdBy: _currentUserId,
+        createdAt: DateTime.now(),
+      ),
+    );
+    splits.add(
+      SharedExpenseSplit(
+        id: _nextId('s'),
+        expenseId: expenseId,
+        memberId: req.toMemberId,
+        shareAmount: req.amount,
+      ),
+    );
+    settlementRequests[index] = SettlementRequestInfo(
+      id: req.id,
+      groupId: req.groupId,
+      fromMemberId: req.fromMemberId,
+      toMemberId: req.toMemberId,
+      amount: req.amount,
+      status: 'approved',
+      createdAt: req.createdAt,
+      resolvedAt: DateTime.now(),
+    );
+    final me = profiles[_currentUserId!];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: req.groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'settlement_approved',
+        description: '${me?.fullName ?? 'Üye'} ödeme talebini onayladı.',
+        amount: req.amount,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(req.groupId);
+  }
+
+  @override
+  Future<void> rejectSettlementRequest(String requestId) async {
+    final index = settlementRequests.indexWhere((r) => r.id == requestId);
+    if (index < 0) return;
+    final req = settlementRequests[index];
+    settlementRequests[index] = SettlementRequestInfo(
+      id: req.id,
+      groupId: req.groupId,
+      fromMemberId: req.fromMemberId,
+      toMemberId: req.toMemberId,
+      amount: req.amount,
+      status: 'rejected',
+      createdAt: req.createdAt,
+      resolvedAt: DateTime.now(),
+    );
+    final me = profiles[_currentUserId!];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: req.groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'settlement_rejected',
+        description: '${me?.fullName ?? 'Üye'} ödeme talebini reddetti.',
+        amount: req.amount,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(req.groupId);
+  }
+
+  @override
+  Future<List<ActivityLog>> getAllActivityLogs() async =>
+      List.of(activityLogs)..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  @override
+  Stream<void> watchGroupChanges(String groupId) {
+    return _groupStreams
+        .putIfAbsent(groupId, StreamController<void>.broadcast)
+        .stream;
+  }
+
+  void _notifyGroup(String groupId) {
+    final stream = _groupStreams[groupId];
+    if (stream != null && !stream.isClosed) {
+      stream.add(null);
+    }
+  }
+}
