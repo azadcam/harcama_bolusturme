@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ^3.14.0
@@ -57,6 +57,8 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   sqflite_common_ffi: ^2.4.8
+  flutter_launcher_icons: ^0.9.3
+  flutter_native_splash: ^2.2.16
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -68,6 +70,27 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/icon/
+
+flutter_icons:
+  android: true
+  ios: false
+  min_sdk_android: 24
+  image_path: "assets/icon/ortak_logo.png"
+  adaptive_icon_background: "#0F766E"
+  adaptive_icon_foreground: "assets/icon/ortak_splash.png"
+
+flutter_native_splash:
+  color: "#0F766E"
+  color_dark: "#0F1417"
+  image: "assets/icon/ortak_splash.png"
+  android: true
+  ios: false
+  android_12:
+    color: "#0F766E"
+    color_dark: "#0F1417"
+    image: "assets/icon/ortak_splash.png"
 
   # To add assets to your application, add an assets section, like this:
   # assets:

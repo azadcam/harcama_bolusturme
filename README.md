@@ -1,63 +1,63 @@
-# Harcama Bölüştürme
+# Ortak (v2.0)
 
-İnternet bağlantısına ihtiyaç duymadan (%100 offline-first) çalışan, Flutter Material 3 tabanlı ortak harcama, fiş tarama ve borç sadeleştirme uygulaması.
+**Ortak**, arkadaş grupları ve ev arkadaşları için geliştirilmiş; **Supabase** tabanlı, çok kullanıcılı, cihaz içi fiş tarama destekli modern fintech harcama bölüştürme uygulamasıdır.
 
-## Amaç ve Çözülen Problem
+## Öne Çıkan Özellikler
 
-Ev arkadaşları, tatil grupları veya ortak etkinliklerde kimin ne kadar harcadığını ve kime ne kadar borçlu olduğunu takip etmek zamanla karmaşıklaşır. Bu uygulama tüm verileri yalnızca cihaz içi SQLite veritabanında saklayarak harici sunucu veya hesap gerektirmeden:
-
-- Ortak harcamaları kişi ve kategori bazında kayıt altına alır,
-- Fiş fotoğraflarını cihaz içinde okuyup form alanlarını otomatik doldurur,
-- Grup içi borç ağını en az sayıda transfer önerisine indirger,
-- Ödemeleri harcama geçmişini silmeden mahsuplaşma kaydı olarak işler.
-
-## Ekran Akışı (5 Ekran)
-
-1. **Gruplar Ekranı (`GroupsScreen`)** — Grup kartlarını (üye sayısı ve toplam harcama), yeni grup oluşturma diyaloğunu ve onaylı grup silme akışını içerir.
-2. **Grup Detay / Harcamalar (`GroupDetailScreen`)** — Kronolojik harcama listesi, üye yönetimi alt paneli (ekleme/silme), sola kaydırarak onaylı harcama silme ve harcama detayında varsa fiş fotoğrafını yakınlaştırarak görüntüleme (`ReceiptImageViewer`) sağlar.
-3. **Harcama Ekleme (`AddExpenseScreen`)** — Başlık, tutar, kategori (`Market`, `Fatura`, `Yemek`, `Ulaşım`, `Diğer`), tarih, ödeyen kişi, ortak üyeler ve eşit/özel pay bölüştürme doğrulamalarını barındırır. Kamera veya galeriden cihaz içi fiş tarama akışı bu ekrandan başlatılır.
-4. **Hesaplaşma (`SettlementView`)** — Üstte kişi bazlı net bakiyeleri (alacaklı yeşil, borçlu kırmızı), altta minimum transfer önerilerini gösterir. **Ödendi** butonu onay sonrası `is_settlement = 1` mahsuplaşma kaydı ekler ve borcu geçmişi silmeden sıfırlar.
-5. **İstatistik (`StatsScreen`)** — `fl_chart` kullanarak toplam/ortalama/adet özet kartlarını, kategori bazlı pasta grafiğini ve kişi bazlı toplam ödeme sütun grafiğini (mahsuplaşma kayıtları hariç) gösterir.
-
-## Teknik Özellikler
-
-- **SQLite Veritabanı (`sqflite`):** 4 ilişkili tablo (`groups`, `members`, `expenses`, `expense_splits`). Her açılışta `PRAGMA foreign_keys = ON` zorunludur, silme işlemleri `ON DELETE CASCADE` ile tutarlı kalır ve harcama ile paylar tek `db.transaction` içinde atomik kaydedilir.
-- **Borç Sadeleştirme (`DebtSimplifier`):** Greedy Net Balance algoritması tüm hesaplamaları kuruş (`int`) üzerinden yapar; yuvarlama artıklarından kaynaklanan sonsuz döngü riski olmadan en fazla `N - 1` transfer üretir. `splitEqually` artık kuruşları ilk katılımcılara dağıtır.
-- **Cihaz İçi OCR (`OcrService` + `ReceiptParser`):** `google_mlkit_text_recognition` (Latin script, `close()` garantili) ve `image_picker` ile çalışır. Saf Dart ayrıştırıcısı Türkçe market fişlerinden `TOPLAM` / `GENEL TOPLAM` (yedekte en yüksek parasal tutar), tarih (`GG.AA.YYYY` / `GG/AA/YYYY` / `GG-AA-YYYY`) ve işletme adını çıkarır.
-- **Çevrimdışı Çalışma ve İzinler:** Android manifest dosyasında `INTERNET` izni yoktur; yalnızca kamera ve galeri erişimi tanımlıdır.
+- **Çok Kullanıcılı Supabase Altyapısı ve IBAN Gizliliği (RLS):**
+  - E-posta/şifre ile kayıt ve giriş, kayıt sırasında otomatik benzersiz `user_code` (`ORT-XXXX`) üretimi.
+  - Sıkı Row Level Security (RLS) politikaları sayesinde IBAN, banka adı ve hesap sahibi bilgileri **yalnızca kullanıcının kendisine ve ortak grupta bulunduğu kişilere** görünür.
+  - Güvenli `search_user_by_code` ve `get_my_friends` RPC fonksiyonları yabancı aramalarda yalnızca ad ve kullanıcı kodu döndürür.
+- **Modern Fintech Arayüzü ve 5'li Alt Gezinme Çubuğu:**
+  - Aydınlık (`#F7F8FA`, ince çerçeveli beyaz kartlar, `#0F766E` zümrüt yeşili) ve karanlık mod (`shared_preferences` ile kalıcı), tutarlarda `FontFeature.tabularFigures()`.
+  - Sekmeler: **Gruplar**, **Akış**, ortada **`+` Hızlı Harcama Ekle**, **Arkadaşlar** ve **Profil**.
+- **Ortak Gruplar, Misafir Üyeler ve Canlı Senkronizasyon:**
+  - Tüm aktif gruplar üzerinden **Genel Durum** (toplam alacak, borç ve net bakiye) özeti.
+  - Aktif / Arşivlenmiş filtreleme, 6 haneli davet kodu + QR kod paylaşımı, arkadaşlardan tek dokunuşla seçim ve uygulamasız **misafir üye** desteği.
+  - Supabase Realtime ile harcama, üye ve ödeme taleplerinin anlık güncellenmesi.
+- **3 Dokunuşta Harcama Ekleme, Gelişmiş Bölüştürme ve OCR:**
+  - Büyük puntolu tutar alanı, yatay kategori seçici, **Eşit | Özel Tutar | Yüzde (%)** bölüştürme (`DebtSimplifier` kuruş tabanlı hesaplama).
+  - Cihaz içi `google_mlkit_text_recognition` + Türkçe `ReceiptParser` ile kamera/galeriden fiş tarama; görseller Supabase Storage (`receipts` private bucket) içinde yalnızca grup üyelerine açık saklanır.
+- **IBAN Ödeme Paneli ve İki Aşamalı Ödeme Onayı:**
+  - Borçlu satırda **Öde** → banka, hesap sahibi, 4'lü blok IBAN, tek tıkla kopyalama ve **Ödemeyi Yaptım (Onaya Gönder)**.
+  - Alacaklı **Akış** veya **Hesaplaşma** ekranından **Onayla** dediğinde `is_settlement = true` kaydı oluşur ve geçmiş silinmeden borç sıfırlanır; **Reddet** talebi kapatır.
+  - Alacaklı satırda **`share_plus` ile "Hatırlat"** (hazır Türkçe mesaj + IBAN paylaşımı).
+- **Gelişmiş İstatistikler (`fl_chart`):**
+  - **Bu Ay Kendi Toplam Payın** özet kartı, kategori bazlı pasta grafik ve kişi bazlı ödeme sütun grafiği (mahsuplaşma kayıtları hariç).
 
 ## Klasör Mimarisi
 
 ```text
 lib/
-├── main.dart            # Uygulama girişi ve Material 3 tema yapılandırması
-├── models/              # Immutable domain modelleri (Group, Member, Expense, ExpenseSplit)
-├── data/                # SQLite DatabaseHelper, şema ve atomik CRUD/mahsuplaşma metotları
-├── services/            # Saf Dart iş mantığı (DebtSimplifier, ReceiptParser, StatsCalculator, formatters) ve OcrService
-├── screens/             # Ana ekranlar (GroupsScreen, GroupDetailScreen, AddExpenseScreen, StatsScreen)
-└── widgets/             # Yeniden kullanılabilir bileşenler (SettlementView, ReceiptImageViewer)
+├── main.dart                # Supabase başlatma, hata yakalama ve tema bağlantısı
+├── theme/app_theme.dart     # Fintech aydınlık/karanlık tasarım sistemi
+├── models/                  # Domain modelleri (profil, arkadaş, grup, harcama, talep, log)
+├── data/                    # OrtakRepository soyutlaması, SupabaseOrtakRepository ve yerel DatabaseHelper
+├── services/                # DebtSimplifier, ReceiptParser, OcrService, StatsCalculator, IbanHelper, ThemeController
+├── screens/                 # Auth, HomeShell, Gruplar, Grup Detay, Harcama Ekle, Akış, Arkadaşlar, Profil, İstatistik
+└── widgets/                 # Settlement görünümü, IBAN ödeme paneli, fiş görüntüleyici, iskelet yükleme/avatar
+supabase/schema.sql          # Tek seferde çalıştırılabilir PostgreSQL şeması, trigger, RPC, RLS ve Storage politikaları
 ```
 
-### Kullanılan Paketler
+## Kurulum (Supabase + Yerel Geliştirme)
 
-| Paket | Kullanım Amacı |
-| --- | --- |
-| `material_ui` | Material 3 arayüz bileşenleri |
-| `sqflite` / `path` | Yerel SQLite veritabanı ve dosya yolu yönetimi |
-| `google_mlkit_text_recognition` | Cihaz içi OCR metin tanıma |
-| `image_picker` | Kamera ve galeriden fiş görseli seçimi |
-| `fl_chart` | Kategori pasta grafiği ve kişi bazlı ödeme sütun grafiği |
-| `intl` | Türkçe para (`₺`) ve tarih (`dd.MM.yyyy`) biçimlendirme |
-| `sqflite_common_ffi` *(dev)* | Bellek içi SQLite birim ve widget testleri |
+1. `supabase/schema.sql` dosyasını Supabase SQL Editor içinde tek seferde çalıştırın.
+2. Proje kökünde (git tarafından yok sayılan) `dart_defines.json` dosyası oluşturun:
+   ```json
+   {
+     "SUPABASE_URL": "<proje-supabase-url>",
+     "SUPABASE_ANON_KEY": "<proje-publishable-key>"
+   }
+   ```
+3. Bağımlılıkları yükleyip çalıştırın:
+   ```bash
+   flutter pub get
+   flutter run --dart-define-from-file=dart_defines.json
+   ```
 
-## Kurulum ve Test
+## Test ve CI/CD
 
-```bash
-flutter pub get
-flutter run
-```
-
-Her değişiklik öncesinde zorunlu doğrulama komutları:
+Tüm birim ve widget testleri `FakeOrtakRepository` ve bellek içi SQLite (`sqflite_common_ffi`) ile **%100 internetsiz** çalışır:
 
 ```bash
 dart format .
@@ -65,8 +65,6 @@ flutter analyze
 flutter test
 ```
 
-## GitHub Flow ve CI/CD Süreci
-
-- `main` dalına doğrudan commit/push yapılmaz. Her geliştirme yeni bir dalda (`feat/...`, `fix/...`, `docs/...`, `chore/...`) Conventional Commits standardıyla yapılır ve Pull Request üzerinden squash merge edilir.
-- **CI (`.github/workflows/ci.yml`):** `main` hedefli push ve PR'larda `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, `flutter test` ve Android debug APK derlemesini çalıştırır.
-- **CD (`.github/workflows/cd.yml`):** `v*.*.*` biçimindeki sürüm etiketlerinde doğrulama adımlarından sonra Android release APK ve AAB üretir, artifact olarak yükler ve GitHub Release yayınlar.
+- **CI (`.github/workflows/ci.yml`):** Format kontrolü, statik analiz, testler ve Android debug APK derlemesi.
+- **CD (`.github/workflows/cd.yml`):** `v*.*.*` etiketlerinde `SUPABASE_URL` ve `SUPABASE_ANON_KEY` GitHub Secrets değerlerini `--dart-define` ile aktararak release APK/AAB üretir ve GitHub Release yayınlar.
+- Yerel release uyumluluğu için `android/app/build.gradle.kts` içinde `isMinifyEnabled = false` ve `isShrinkResources = false` korunmaktadır.
