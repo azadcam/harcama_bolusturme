@@ -74,6 +74,58 @@ class DebtSimplifier {
     });
   }
 
+  /// Verilen tutarı yüzde listesine göre kuruş bazlı dağıtır.
+  /// Yüzdelerin toplamı 100 olmalıdır (±0.01 tolerans). Yuvarlama artığı
+  /// en yüksek paya eklenerek toplamın tutara tam eşit olması sağlanır.
+  static List<double> splitByPercentages(
+    double totalAmount,
+    List<double> percentages,
+  ) {
+    if (percentages.isEmpty) {
+      throw ArgumentError.value(
+        percentages,
+        'percentages',
+        'En az bir katılımcı yüzdesi girilmelidir.',
+      );
+    }
+
+    var percentSum = 0.0;
+    for (final p in percentages) {
+      if (p < 0 || !p.isFinite) {
+        throw ArgumentError.value(
+          p,
+          'percentages',
+          'Yüzde değerleri negatif olamaz.',
+        );
+      }
+      percentSum += p;
+    }
+    if ((percentSum - 100.0).abs() > 0.01) {
+      throw ArgumentError(
+        'Yüzdelerin toplamı 100 olmalıdır (girilen: ${percentSum.toStringAsFixed(2)}).',
+      );
+    }
+
+    final totalKurus = toKurus(totalAmount);
+    final kurusShares = <int>[];
+    var assignedKurus = 0;
+    var maxIndex = 0;
+
+    for (var i = 0; i < percentages.length; i++) {
+      final shareKurus = (totalKurus * percentages[i] / 100.0).round();
+      kurusShares.add(shareKurus);
+      assignedKurus += shareKurus;
+      if (percentages[i] > percentages[maxIndex]) {
+        maxIndex = i;
+      }
+    }
+
+    final diff = totalKurus - assignedKurus;
+    kurusShares[maxIndex] += diff;
+
+    return kurusShares.map(fromKurus).toList();
+  }
+
   /// Ortak v2.0 için UUID tabanlı üyeler, harcamalar ve paylar üzerinde
   /// aynı kuruş tabanlı Greedy Net Balance motorunu çalıştırır.
   static SharedDebtSummary simplifyShared({

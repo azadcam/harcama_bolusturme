@@ -6,16 +6,15 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/ortak_repository.dart';
-import '../models/expense.dart';
-import '../models/member.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/receipt_image_viewer.dart';
+import '../widgets/shared_settlement_view.dart';
 import 'shared_add_expense_screen.dart';
-import 'stats_screen.dart';
+import 'shared_stats_screen.dart';
 
 class SharedGroupDetailScreen extends StatefulWidget {
   const SharedGroupDetailScreen({
@@ -289,6 +288,55 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     );
   }
 
+  Future<void> _toggleArchive() async {
+    final data = _data;
+    if (data == null) return;
+    final archiving = !data.group.isArchived;
+    final summary = DebtSimplifier.simplifyShared(
+      members: data.members,
+      expenses: data.expenses,
+      splits: data.splits,
+    );
+    final hasOpenDebt = summary.transfers.isNotEmpty;
+
+    final message = archiving
+        ? (hasOpenDebt
+              ? 'Bu grupta hâlâ açık borçlar var. Yine de grubu arşivlemek istiyor musunuz?'
+              : 'Grubu silmeden arşive taşımak istiyor musunuz?')
+        : 'Grubu yeniden aktif gruplara taşımak istiyor musunuz?';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(archiving ? 'Grubu Arşivle' : 'Arşivden Çıkar'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(archiving ? 'Arşivle' : 'Aktifleştir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await widget.repository.setGroupArchived(
+      groupId: data.group.id,
+      isArchived: archiving,
+    );
+    if (!mounted) return;
+    await _loadData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(archiving ? 'Grup arşivlendi.' : 'Grup aktifleştirildi.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = _data;
@@ -310,6 +358,16 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
               icon: const Icon(Icons.group_outlined),
               onPressed: _showMembersSheet,
             ),
+            if (data != null)
+              IconButton(
+                tooltip: group.isArchived ? 'Arşivden çıkar' : 'Grubu arşivle',
+                icon: Icon(
+                  group.isArchived
+                      ? Icons.unarchive_outlined
+                      : Icons.archive_outlined,
+                ),
+                onPressed: _toggleArchive,
+              ),
           ],
           bottom: const TabBar(
             tabs: [
@@ -326,8 +384,15 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
             : TabBarView(
                 children: [
                   _buildExpensesTab(data),
-                  _buildSettlementTab(data),
-                  _buildStatsTab(data),
+                  SharedSettlementView(
+                    data: data,
+                    repository: widget.repository,
+                    onChanged: _loadData,
+                  ),
+                  SharedStatsScreen(
+                    data: data,
+                    currentUserId: widget.repository.currentUserId,
+                  ),
                 ],
               ),
         floatingActionButton: FloatingActionButton.extended(
@@ -407,117 +472,6 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
         );
       },
     );
-  }
-
-  Widget _buildSettlementTab(SharedGroupDetailData data) {
-    final summary = DebtSimplifier.simplifyShared(
-      members: data.members,
-      expenses: data.expenses,
-      splits: data.splits,
-    );
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-      children: [
-        Text(
-          'Net Bakiyeler',
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              for (var i = 0; i < data.members.length; i++) ...[
-                if (i > 0) const Divider(height: 1),
-                Builder(
-                  builder: (context) {
-                    final m = data.members[i];
-                    final bal = summary.netBalancesByMemberId[m.id] ?? 0;
-                    final color = bal > 0.005
-                        ? AppTheme.positiveFor(context)
-                        : bal < -0.005
-                        ? AppTheme.negativeFor(context)
-                        : Colors.grey;
-                    return ListTile(
-                      title: Text(m.displayName),
-                      trailing: Text(
-                        '${bal > 0.005 ? '+' : ''}${formatCurrency(bal)}',
-                        style: AppTheme.tabularStyle(
-                          TextStyle(color: color, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          'Önerilen Transferler',
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        if (summary.transfers.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Text('Tüm hesaplar dengede!', textAlign: TextAlign.center),
-            ),
-          )
-        else
-          ...summary.transfers.map(
-            (t) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Card(
-                child: ListTile(
-                  leading: const Icon(Icons.swap_horiz_rounded),
-                  title: Text(
-                    '${t.fromMember.displayName} → ${t.toMember.displayName}',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  trailing: Text(
-                    formatCurrency(t.amount),
-                    style: AppTheme.tabularStyle(
-                      TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildStatsTab(SharedGroupDetailData data) {
-    final legacyMembers = <Member>[];
-    final idMap = <String, int>{};
-    for (var i = 0; i < data.members.length; i++) {
-      idMap[data.members[i].id] = i + 1;
-      legacyMembers.add(
-        Member(id: i + 1, groupId: 1, name: data.members[i].displayName),
-      );
-    }
-    final legacyExpenses = data.expenses
-        .map(
-          (e) => Expense(
-            groupId: 1,
-            payerId: idMap[e.payerMemberId] ?? 0,
-            title: e.title,
-            totalAmount: e.totalAmount,
-            category: e.category,
-            date: e.date,
-            isSettlement: e.isSettlement,
-          ),
-        )
-        .toList();
-    return StatsScreen(members: legacyMembers, expenses: legacyExpenses);
   }
 }
 

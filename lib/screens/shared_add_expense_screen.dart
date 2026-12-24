@@ -33,6 +33,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
   final _titleController = TextEditingController();
   final _amountController = TextEditingController();
   final Map<String, TextEditingController> _customControllers = {};
+  final Map<String, TextEditingController> _percentControllers = {};
 
   late String _selectedCategory;
   late DateTime _selectedDate;
@@ -57,6 +58,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     _selectedMemberIds = widget.members.map((m) => m.id).toSet();
     for (final member in widget.members) {
       _customControllers[member.id] = TextEditingController();
+      _percentControllers[member.id] = TextEditingController();
     }
     _amountController.addListener(_onChanged);
   }
@@ -67,6 +69,9 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     _titleController.dispose();
     _amountController.dispose();
     for (final controller in _customControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _percentControllers.values) {
       controller.dispose();
     }
     super.dispose();
@@ -198,6 +203,34 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
           'Özel tutarların toplamı ${formatCurrency(totalAmount)} olmalıdır.',
         );
         return;
+      }
+    } else {
+      final percents = <double>[];
+      var percentSum = 0.0;
+      for (final member in participants) {
+        final pct = parseAmount(_percentControllers[member.id]?.text ?? '');
+        if (pct == null || pct < 0) {
+          _showError('${member.displayName} için geçerli bir yüzde girin.');
+          return;
+        }
+        percents.add(pct);
+        percentSum += pct;
+      }
+      if ((percentSum - 100.0).abs() > 0.01) {
+        _showError(
+          'Yüzdelerin toplamı %100 olmalıdır (girilen: %${percentSum.toStringAsFixed(1)}).',
+        );
+        return;
+      }
+      final shares = DebtSimplifier.splitByPercentages(totalAmount, percents);
+      for (var i = 0; i < participants.length; i++) {
+        splitDrafts.add(
+          ExpenseSplitDraft(
+            memberId: participants[i].id,
+            shareAmount: shares[i],
+            sharePercent: percents[i],
+          ),
+        );
       }
     }
 
@@ -442,6 +475,10 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                   value: SplitType.custom,
                   label: Text('Özel Tutar'),
                 ),
+                ButtonSegment(
+                  value: SplitType.percent,
+                  label: Text('Yüzde (%)'),
+                ),
               ],
               selected: {_splitType},
               onSelectionChanged: (selection) {
@@ -488,6 +525,25 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                       decoration: InputDecoration(
                         labelText: '${member.displayName} tutarı (₺)',
                         hintText: '0,00',
+                      ),
+                    ),
+                  );
+                }).toList(),
+              )
+            else
+              Column(
+                children: participants.map((member) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: TextFormField(
+                      controller: _percentControllers[member.id],
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: '${member.displayName} yüzdesi (%)',
+                        hintText: '50',
+                        suffixText: '%',
                       ),
                     ),
                   );
