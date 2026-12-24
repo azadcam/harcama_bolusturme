@@ -1,0 +1,245 @@
+import 'user_profile.dart';
+
+enum SplitType {
+  equal('equal', 'Eşit'),
+  custom('custom', 'Özel Tutar'),
+  percent('percent', 'Yüzde (%)');
+
+  const SplitType(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static SplitType fromValue(String? raw) {
+    return switch (raw) {
+      'custom' => SplitType.custom,
+      'percent' => SplitType.percent,
+      _ => SplitType.equal,
+    };
+  }
+}
+
+class SharedGroup {
+  const SharedGroup({
+    required this.id,
+    required this.name,
+    required this.inviteCode,
+    required this.createdBy,
+    this.isArchived = false,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final String inviteCode;
+  final String createdBy;
+  final bool isArchived;
+  final DateTime createdAt;
+
+  factory SharedGroup.fromMap(Map<String, dynamic> map) {
+    return SharedGroup(
+      id: map['id'] as String,
+      name: (map['name'] as String? ?? '').trim(),
+      inviteCode: (map['invite_code'] as String? ?? '').trim(),
+      createdBy: map['created_by'] as String,
+      isArchived: map['is_archived'] as bool? ?? false,
+      createdAt:
+          DateTime.tryParse(map['created_at'] as String? ?? '') ??
+          DateTime.now(),
+    );
+  }
+
+  SharedGroup copyWith({String? name, String? inviteCode, bool? isArchived}) {
+    return SharedGroup(
+      id: id,
+      name: name ?? this.name,
+      inviteCode: inviteCode ?? this.inviteCode,
+      createdBy: createdBy,
+      isArchived: isArchived ?? this.isArchived,
+      createdAt: createdAt,
+    );
+  }
+}
+
+class SharedGroupMember {
+  const SharedGroupMember({
+    required this.id,
+    required this.groupId,
+    this.userId,
+    required this.displayName,
+    this.isGuest = false,
+    required this.joinedAt,
+  });
+
+  final String id;
+  final String groupId;
+  final String? userId;
+  final String displayName;
+  final bool isGuest;
+  final DateTime joinedAt;
+
+  factory SharedGroupMember.fromMap(Map<String, dynamic> map) {
+    return SharedGroupMember(
+      id: map['id'] as String,
+      groupId: map['group_id'] as String,
+      userId: map['user_id'] as String?,
+      displayName: (map['display_name'] as String? ?? '').trim(),
+      isGuest: map['is_guest'] as bool? ?? false,
+      joinedAt:
+          DateTime.tryParse(map['joined_at'] as String? ?? '') ??
+          DateTime.now(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is SharedGroupMember && other.id == id;
+  }
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+class SharedExpense {
+  const SharedExpense({
+    required this.id,
+    required this.groupId,
+    required this.payerMemberId,
+    required this.title,
+    required this.totalAmount,
+    required this.category,
+    this.splitType = SplitType.equal,
+    required this.date,
+    this.receiptImageUrl,
+    this.isSettlement = false,
+    this.createdBy,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String groupId;
+  final String payerMemberId;
+  final String title;
+  final double totalAmount;
+  final String category;
+  final SplitType splitType;
+  final DateTime date;
+  final String? receiptImageUrl;
+  final bool isSettlement;
+  final String? createdBy;
+  final DateTime createdAt;
+
+  factory SharedExpense.fromMap(Map<String, dynamic> map) {
+    return SharedExpense(
+      id: map['id'] as String,
+      groupId: map['group_id'] as String,
+      payerMemberId: map['payer_member_id'] as String,
+      title: (map['title'] as String? ?? '').trim(),
+      totalAmount: (map['total_amount'] as num).toDouble(),
+      category: (map['category'] as String? ?? 'Diğer').trim(),
+      splitType: SplitType.fromValue(map['split_type'] as String?),
+      date: DateTime.tryParse(map['date'] as String? ?? '') ?? DateTime.now(),
+      receiptImageUrl: map['receipt_image_url'] as String?,
+      isSettlement: map['is_settlement'] as bool? ?? false,
+      createdBy: map['created_by'] as String?,
+      createdAt:
+          DateTime.tryParse(map['created_at'] as String? ?? '') ??
+          DateTime.now(),
+    );
+  }
+}
+
+class SharedExpenseSplit {
+  const SharedExpenseSplit({
+    required this.id,
+    required this.expenseId,
+    required this.memberId,
+    required this.shareAmount,
+    this.sharePercent,
+  });
+
+  final String id;
+  final String expenseId;
+  final String memberId;
+  final double shareAmount;
+  final double? sharePercent;
+
+  factory SharedExpenseSplit.fromMap(Map<String, dynamic> map) {
+    return SharedExpenseSplit(
+      id: map['id'] as String,
+      expenseId: map['expense_id'] as String,
+      memberId: map['member_id'] as String,
+      shareAmount: (map['share_amount'] as num).toDouble(),
+      sharePercent: (map['share_percent'] as num?)?.toDouble(),
+    );
+  }
+}
+
+class SharedGroupDetailData {
+  const SharedGroupDetailData({
+    required this.group,
+    required this.members,
+    required this.expenses,
+    required this.splits,
+    required this.settlementRequests,
+    required this.memberProfiles,
+  });
+
+  final SharedGroup group;
+  final List<SharedGroupMember> members;
+  final List<SharedExpense> expenses;
+  final List<SharedExpenseSplit> splits;
+  final List<SettlementRequestInfo> settlementRequests;
+  final Map<String, UserProfile> memberProfiles;
+}
+
+class SettlementRequestInfo {
+  const SettlementRequestInfo({
+    required this.id,
+    required this.groupId,
+    required this.fromMemberId,
+    required this.toMemberId,
+    required this.amount,
+    required this.status,
+    required this.createdAt,
+    this.resolvedAt,
+  });
+
+  final String id;
+  final String groupId;
+  final String fromMemberId;
+  final String toMemberId;
+  final double amount;
+  final String status;
+  final DateTime createdAt;
+  final DateTime? resolvedAt;
+
+  bool get isPending => status == 'pending';
+  bool get isApproved => status == 'approved';
+  bool get isRejected => status == 'rejected';
+}
+
+class GroupMemberDraft {
+  const GroupMemberDraft({
+    this.userId,
+    required this.displayName,
+    this.isGuest = false,
+  });
+
+  final String? userId;
+  final String displayName;
+  final bool isGuest;
+}
+
+class ExpenseSplitDraft {
+  const ExpenseSplitDraft({
+    required this.memberId,
+    required this.shareAmount,
+    this.sharePercent,
+  });
+
+  final String memberId;
+  final double shareAmount;
+  final double? sharePercent;
+}

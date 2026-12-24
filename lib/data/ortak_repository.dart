@@ -1,0 +1,104 @@
+import '../models/activity_log.dart';
+import '../models/friendship.dart';
+import '../models/shared_group.dart';
+import '../models/user_profile.dart';
+
+class OrtakException implements Exception {
+  const OrtakException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+abstract class OrtakRepository {
+  String? get currentUserId;
+  bool get isSignedIn => currentUserId != null;
+
+  Stream<String?> authStateChanges();
+
+  Future<UserProfile> signIn({required String email, required String password});
+
+  Future<UserProfile?> signUp({
+    required String fullName,
+    required String email,
+    required String password,
+  });
+
+  Future<void> signOut();
+
+  Future<UserProfile?> getMyProfile();
+
+  Future<UserProfile> updateMyProfile({
+    required String fullName,
+    String? iban,
+    String? bankName,
+    String? ibanHolderName,
+  });
+
+  // Arkadaşlar
+  Future<PublicUserLookup?> searchUserByCode(String userCode);
+  Future<List<Friendship>> getFriends();
+  Future<void> addFriendByUserId(String friendUserId);
+  Future<void> removeFriend(String friendshipId);
+
+  // Gruplar ve Üyeler
+  Future<List<SharedGroupDetailData>> getGroupsWithDetails({
+    bool includeArchived = true,
+  });
+  Future<SharedGroupDetailData> getGroupDetail(String groupId);
+  Future<SharedGroup> createGroup({
+    required String name,
+    required List<GroupMemberDraft> initialMembers,
+  });
+  Future<SharedGroup> joinGroupByInviteCode(String inviteCode);
+  Future<void> setGroupArchived({
+    required String groupId,
+    required bool isArchived,
+  });
+  Future<void> addGroupMember({
+    required String groupId,
+    required GroupMemberDraft draft,
+  });
+  Future<void> removeGroupMember({
+    required String groupId,
+    required String memberId,
+  });
+
+  // Harcamalar ve Fiş Depolama
+  Future<String?> uploadReceiptImage({
+    required String groupId,
+    required String localFilePath,
+  });
+  Future<String?> resolveReceiptUrl(String? storedPathOrUrl);
+  Future<void> addExpenseWithSplits({
+    required String groupId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required SplitType splitType,
+    required DateTime date,
+    String? receiptImageUrl,
+    required List<ExpenseSplitDraft> splits,
+  });
+  Future<void> deleteExpense({
+    required String groupId,
+    required String expenseId,
+  });
+
+  // İki Aşamalı Mahsuplaşma Talepleri
+  Future<void> createSettlementRequest({
+    required String groupId,
+    required String fromMemberId,
+    required String toMemberId,
+    required double amount,
+  });
+  Future<void> approveSettlementRequest(String requestId);
+  Future<void> rejectSettlementRequest(String requestId);
+
+  // Aktivite Akışı & Realtime
+  Future<List<ActivityLog>> getAllActivityLogs();
+  Stream<void> watchGroupChanges(String groupId);
+}
