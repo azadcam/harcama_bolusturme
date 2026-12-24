@@ -38,6 +38,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.isSignedIn, isTrue);
+    expect(find.text('Genel Durum'), findsOneWidget);
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
     expect(find.text('ORT-1001'), findsOneWidget);
     expect(find.byType(QrImageView), findsOneWidget);
   });
@@ -51,6 +54,9 @@ void main() {
     await tester.pumpWidget(
       HarcamaBolusturmeApp(repository: repo, themeController: themeController),
     );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
 
     expect(find.text('ORT-1001'), findsOneWidget);
