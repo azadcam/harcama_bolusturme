@@ -16,7 +16,7 @@
         android:required="false" />
 
     <application
-        android:label="harcama_bolusturme"
+        android:label="Ortak"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
