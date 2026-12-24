@@ -21,8 +21,10 @@ class ReceiptImageViewer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final file = File(imagePath);
-    final exists = file.existsSync();
+    final isRemote =
+        imagePath.startsWith('http://') || imagePath.startsWith('https://');
+    final file = isRemote ? null : File(imagePath);
+    final localExists = file != null && file.existsSync();
 
     return Dialog.fullscreen(
       child: Scaffold(
@@ -33,7 +35,25 @@ class ReceiptImageViewer extends StatelessWidget {
           title: Text(title ?? 'Fiş Görseli'),
         ),
         body: Center(
-          child: exists
+          child: isRemote
+              ? InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4.0,
+                  child: Image.network(
+                    imagePath,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (context, child, progress) {
+                      if (progress == null) return child;
+                      return const CircularProgressIndicator(
+                        color: Colors.white,
+                      );
+                    },
+                    errorBuilder: (context, error, stackTrace) {
+                      return const _MissingImageMessage();
+                    },
+                  ),
+                )
+              : localExists
               ? InteractiveViewer(
                   minScale: 0.8,
                   maxScale: 4.0,
@@ -65,7 +85,7 @@ class _MissingImageMessage extends StatelessWidget {
           Icon(Icons.broken_image_outlined, size: 64, color: Colors.white70),
           SizedBox(height: 12),
           Text(
-            'Fiş fotoğrafı cihazda bulunamadı.',
+            'Fiş fotoğrafı görüntülenemedi.',
             style: TextStyle(color: Colors.white, fontSize: 16),
             textAlign: TextAlign.center,
           ),

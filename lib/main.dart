@@ -7,9 +7,10 @@ import 'data/ortak_repository.dart';
 import 'data/supabase_ortak_repository.dart';
 import 'screens/auth_screen.dart';
 import 'screens/groups_screen.dart';
-import 'screens/profile_screen.dart';
+import 'screens/home_shell.dart';
 import 'services/supabase_config.dart';
 import 'services/theme_controller.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -122,26 +123,14 @@ class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
           title: 'Ortak',
           debugShowCheckedModeBanner: false,
           themeMode: _themeController.themeMode,
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF0F766E),
-              brightness: Brightness.light,
-            ),
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF0F766E),
-              brightness: Brightness.dark,
-            ),
-          ),
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
           home: widget.databaseHelper != null
               ? GroupsScreen(databaseHelper: widget.databaseHelper)
               : repo == null
               ? const _MissingConfigScreen()
               : _isSignedIn
-              ? ProfileScreen(
+              ? HomeShell(
                   repository: repo,
                   themeController: _themeController,
                   onSignedOut: _refreshAuthState,

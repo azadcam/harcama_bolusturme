@@ -1,0 +1,257 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/ortak_repository.dart';
+import '../models/shared_group.dart';
+import '../services/theme_controller.dart';
+import 'activity_feed_screen.dart';
+import 'friends_screen.dart';
+import 'profile_screen.dart';
+import 'shared_add_expense_screen.dart';
+import 'shared_group_detail_screen.dart';
+import 'shared_groups_screen.dart';
+
+class HomeShell extends StatefulWidget {
+  const HomeShell({
+    super.key,
+    required this.repository,
+    required this.themeController,
+    required this.onSignedOut,
+  });
+
+  final OrtakRepository repository;
+  final ThemeController themeController;
+  final VoidCallback onSignedOut;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  int _currentIndex = 0;
+  int _refreshTick = 0;
+
+  Future<void> _onQuickAddPressed() async {
+    try {
+      final groups = await widget.repository.getGroupsWithDetails(
+        includeArchived: false,
+      );
+      if (!mounted) return;
+      if (groups.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Harcama eklemek için önce bir grup oluşturun.'),
+          ),
+        );
+        return;
+      }
+
+      SharedGroupDetailData? chosen;
+      if (groups.length == 1) {
+        chosen = groups.first;
+      } else {
+        chosen = await showModalBottomSheet<SharedGroupDetailData>(
+          context: context,
+          showDragHandle: true,
+          builder: (sheetContext) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text(
+                    'Hangi gruba harcama eklensin?',
+                    style: Theme.of(sheetContext).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                ...groups.map(
+                  (g) => ListTile(
+                    leading: const Icon(Icons.groups_rounded),
+                    title: Text(g.group.name),
+                    subtitle: Text('${g.members.length} üye'),
+                    onTap: () => Navigator.of(sheetContext).pop(g),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      }
+
+      if (chosen == null || !mounted) return;
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => SharedAddExpenseScreen(
+            group: chosen!.group,
+            members: chosen.members,
+            repository: widget.repository,
+          ),
+        ),
+      );
+      if (saved == true && mounted) {
+        setState(() => _refreshTick++);
+      }
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  void _openCreatedGroup(SharedGroup group) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SharedGroupDetailScreen(
+          initialGroup: group,
+          repository: widget.repository,
+        ),
+      ),
+    );
+    setState(() {
+      _currentIndex = 0;
+      _refreshTick++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    final body = switch (_currentIndex) {
+      0 => SharedGroupsScreen(
+        key: ValueKey('groups-$_refreshTick'),
+        repository: widget.repository,
+      ),
+      1 => ActivityFeedScreen(
+        key: ValueKey('activity-$_refreshTick'),
+        repository: widget.repository,
+      ),
+      2 => FriendsScreen(
+        key: ValueKey('friends-$_refreshTick'),
+        repository: widget.repository,
+        onGroupCreated: _openCreatedGroup,
+      ),
+      _ => ProfileScreen(
+        repository: widget.repository,
+        themeController: widget.themeController,
+        onSignedOut: widget.onSignedOut,
+      ),
+    };
+
+    return Scaffold(
+      body: body,
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            border: Border(
+              top: BorderSide(color: Theme.of(context).dividerTheme.color!),
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _NavItem(
+                icon: Icons.groups_outlined,
+                selectedIcon: Icons.groups_rounded,
+                label: 'Gruplar',
+                selected: _currentIndex == 0,
+                onTap: () => setState(() => _currentIndex = 0),
+              ),
+              _NavItem(
+                icon: Icons.timeline_outlined,
+                selectedIcon: Icons.timeline_rounded,
+                label: 'Akış',
+                selected: _currentIndex == 1,
+                onTap: () => setState(() => _currentIndex = 1),
+              ),
+              Tooltip(
+                message: 'Hızlı Harcama Ekle',
+                child: InkWell(
+                  onTap: _onQuickAddPressed,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                ),
+              ),
+              _NavItem(
+                icon: Icons.people_outline_rounded,
+                selectedIcon: Icons.people_rounded,
+                label: 'Arkadaşlar',
+                selected: _currentIndex == 2,
+                onTap: () => setState(() => _currentIndex = 2),
+              ),
+              _NavItem(
+                icon: Icons.person_outline_rounded,
+                selectedIcon: Icons.person_rounded,
+                label: 'Profil',
+                selected: _currentIndex == 3,
+                onTap: () => setState(() => _currentIndex = 3),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected
+        ? Theme.of(context).colorScheme.primary
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(selected ? selectedIcon : icon, color: color, size: 22),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
