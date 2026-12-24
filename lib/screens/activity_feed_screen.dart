@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/ortak_repository.dart';
 import '../models/activity_log.dart';
+import '../models/shared_group.dart';
 import '../services/formatters.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
@@ -16,25 +17,64 @@ class ActivityFeedScreen extends StatefulWidget {
   State<ActivityFeedScreen> createState() => _ActivityFeedScreenState();
 }
 
+class _PendingApprovalItem {
+  const _PendingApprovalItem({
+    required this.groupName,
+    required this.fromName,
+    required this.request,
+  });
+
+  final String groupName;
+  final String fromName;
+  final SettlementRequestInfo request;
+}
+
 class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
   static final DateFormat _timestampFormat = DateFormat('dd.MM.yyyy HH:mm');
 
   List<ActivityLog> _logs = const [];
+  List<_PendingApprovalItem> _pendingApprovals = const [];
   bool _isLoading = true;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _loadLogs();
+    _loadData();
   }
 
-  Future<void> _loadLogs() async {
+  Future<void> _loadData() async {
     try {
       final logs = await widget.repository.getAllActivityLogs();
+      final groups = await widget.repository.getGroupsWithDetails(
+        includeArchived: true,
+      );
+      final uid = widget.repository.currentUserId;
+      final pending = <_PendingApprovalItem>[];
+
+      if (uid != null) {
+        for (final detail in groups) {
+          final memberMap = {for (final m in detail.members) m.id: m};
+          for (final req in detail.settlementRequests) {
+            if (!req.isPending) continue;
+            final toMember = memberMap[req.toMemberId];
+            if (toMember?.userId == uid) {
+              pending.add(
+                _PendingApprovalItem(
+                  groupName: detail.group.name,
+                  fromName: memberMap[req.fromMemberId]?.displayName ?? 'Üye',
+                  request: req,
+                ),
+              );
+            }
+          }
+        }
+      }
+
       if (!mounted) return;
       setState(() {
         _logs = logs;
+        _pendingApprovals = pending;
         _isLoading = false;
         _errorMessage = null;
       });
@@ -44,6 +84,36 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
         _isLoading = false;
         _errorMessage = e.message;
       });
+    }
+  }
+
+  Future<void> _approve(SettlementRequestInfo request) async {
+    try {
+      await widget.repository.approveSettlementRequest(request.id);
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Ödeme onaylandı.')));
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _reject(SettlementRequestInfo request) async {
+    try {
+      await widget.repository.rejectSettlementRequest(request.id);
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Ödeme reddedildi.')));
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -63,7 +133,8 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Akış')),
@@ -81,7 +152,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                     FilledButton(
                       onPressed: () {
                         setState(() => _isLoading = true);
-                        _loadLogs();
+                        _loadData();
                       },
                       child: const Text('Tekrar Dene'),
                     ),
@@ -89,7 +160,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                 ),
               ),
             )
-          : _logs.isEmpty
+          : (_logs.isEmpty && _pendingApprovals.isEmpty)
           ? const FintechEmptyState(
               icon: Icons.timeline_rounded,
               title: 'Henüz hareket yok',
@@ -98,41 +169,123 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                   'kronolojik olarak burada listelenir.',
             )
           : RefreshIndicator(
-              onRefresh: _loadLogs,
-              child: ListView.separated(
+              onRefresh: _loadData,
+              child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                itemCount: _logs.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final log = _logs[index];
-                  return Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: colorScheme.primary.withValues(
-                          alpha: 0.12,
-                        ),
-                        foregroundColor: colorScheme.primary,
-                        child: Icon(_iconFor(log.actionType), size: 20),
+                children: [
+                  if (_pendingApprovals.isNotEmpty) ...[
+                    Text(
+                      'Onayınızı Bekleyen Ödemeler (${_pendingApprovals.length})',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
-                      title: Text(
-                        log.description,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      subtitle: Text(_timestampFormat.format(log.createdAt)),
-                      trailing: log.amount == null
-                          ? null
-                          : Text(
-                              formatCurrency(log.amount!),
-                              style: AppTheme.tabularStyle(
-                                TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.primary,
+                    ),
+                    const SizedBox(height: 8),
+                    ..._pendingApprovals.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Card(
+                          color: colorScheme.primary.withValues(alpha: 0.06),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${item.fromName} ödeme bildirdi',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      formatCurrency(item.request.amount),
+                                      style: AppTheme.tabularStyle(
+                                        TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: colorScheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  item.groupName,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () => _reject(item.request),
+                                      child: const Text('Reddet'),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    FilledButton(
+                                      onPressed: () => _approve(item.request),
+                                      child: const Text('Onayla'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_logs.isNotEmpty) ...[
+                    Text(
+                      'Son Hareketler',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ..._logs.map(
+                      (log) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Card(
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: colorScheme.primary.withValues(
+                                alpha: 0.12,
+                              ),
+                              foregroundColor: colorScheme.primary,
+                              child: Icon(_iconFor(log.actionType), size: 20),
+                            ),
+                            title: Text(
+                              log.description,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
+                            subtitle: Text(
+                              _timestampFormat.format(log.createdAt),
+                            ),
+                            trailing: log.amount == null
+                                ? null
+                                : Text(
+                                    formatCurrency(log.amount!),
+                                    style: AppTheme.tabularStyle(
+                                      TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: colorScheme.primary,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
                     ),
-                  );
-                },
+                  ],
+                ],
               ),
             ),
     );
