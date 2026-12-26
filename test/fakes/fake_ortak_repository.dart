@@ -6,6 +6,7 @@ import 'package:harcama_bolusturme/models/expense.dart';
 import 'package:harcama_bolusturme/models/friendship.dart';
 import 'package:harcama_bolusturme/models/shared_group.dart';
 import 'package:harcama_bolusturme/models/user_profile.dart';
+import 'package:harcama_bolusturme/services/debt_simplifier.dart';
 import 'package:harcama_bolusturme/services/iban_helper.dart';
 
 class FakeOrtakRepository implements OrtakRepository {
@@ -463,6 +464,45 @@ class FakeOrtakRepository implements OrtakRepository {
     String? receiptImageUrl,
     required List<ExpenseSplitDraft> splits,
   }) async {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw const OrtakException('Harcama başlığı boş olamaz.');
+    }
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    if (totalKurus <= 0) {
+      throw const OrtakException('Harcama tutarı sıfırdan büyük olmalıdır.');
+    }
+    if (splits.isEmpty) {
+      throw const OrtakException('En az bir pay kaydı gereklidir.');
+    }
+    final groupMemberIds = members
+        .where((m) => m.groupId == groupId)
+        .map((m) => m.id)
+        .toSet();
+    if (!groupMemberIds.contains(payerMemberId)) {
+      throw const OrtakException('Ödeyen üye bu gruba ait değil.');
+    }
+
+    var sumKurus = 0;
+    for (final s in splits) {
+      if (!groupMemberIds.contains(s.memberId)) {
+        throw const OrtakException(
+          'Paylar içinde bu gruba ait olmayan üye bulunuyor.',
+        );
+      }
+      final shareKurus = DebtSimplifier.toKurus(s.shareAmount);
+      if (shareKurus < 0) {
+        throw const OrtakException('Pay tutarları negatif olamaz.');
+      }
+      sumKurus += shareKurus;
+    }
+    if (sumKurus != totalKurus) {
+      throw OrtakException(
+        'Payların toplamı harcama tutarına tam eşit olmalıdır '
+        '(fark: ${totalKurus - sumKurus} kuruş).',
+      );
+    }
+
     final expenseId = _nextId('e');
     final me = profiles[_currentUserId!];
     expenses.insert(
@@ -471,8 +511,8 @@ class FakeOrtakRepository implements OrtakRepository {
         id: expenseId,
         groupId: groupId,
         payerMemberId: payerMemberId,
-        title: title.trim(),
-        totalAmount: totalAmount,
+        title: trimmedTitle,
+        totalAmount: DebtSimplifier.fromKurus(totalKurus),
         category: category,
         splitType: splitType,
         date: date,
@@ -487,7 +527,9 @@ class FakeOrtakRepository implements OrtakRepository {
           id: _nextId('s'),
           expenseId: expenseId,
           memberId: s.memberId,
-          shareAmount: s.shareAmount,
+          shareAmount: DebtSimplifier.fromKurus(
+            DebtSimplifier.toKurus(s.shareAmount),
+          ),
           sharePercent: s.sharePercent,
         ),
       );
@@ -500,8 +542,8 @@ class FakeOrtakRepository implements OrtakRepository {
         actorName: me?.fullName ?? 'Üye',
         actionType: 'expense_added',
         description:
-            '${me?.fullName ?? 'Üye'} "${title.trim()}" harcamasını ekledi.',
-        amount: totalAmount,
+            '${me?.fullName ?? 'Üye'} "$trimmedTitle" harcamasını ekledi.',
+        amount: DebtSimplifier.fromKurus(totalKurus),
         createdAt: DateTime.now(),
       ),
     );

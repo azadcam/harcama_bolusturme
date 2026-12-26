@@ -1,34 +1,68 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/activity_log.dart';
-import '../models/expense.dart';
 import '../models/friendship.dart';
 import '../models/settlement_request.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
+import '../services/debt_simplifier.dart';
 import '../services/iban_helper.dart';
 import 'ortak_repository.dart';
 
-class SupabaseOrtakRepository implements OrtakRepository {
-  SupabaseOrtakRepository(this._client);
+typedef RpcInvoker = Future<dynamic> Function(
+  String fn, {
+  Map<String, dynamic>? params,
+});
 
-  final SupabaseClient _client;
+class SupabaseOrtakRepository implements OrtakRepository {
+  SupabaseOrtakRepository(SupabaseClient client)
+    : _client = client,
+      _rpcInvoker = null,
+      _overrideUserId = null;
+
+  @visibleForTesting
+  SupabaseOrtakRepository.withRpcInvoker({
+    required this._rpcInvoker,
+    String? currentUserId,
+  }) : _client = null,
+       _overrideUserId = currentUserId;
+
+  final SupabaseClient? _client;
+  final RpcInvoker? _rpcInvoker;
+  final String? _overrideUserId;
+
+  SupabaseClient get _requireClient {
+    final client = _client;
+    if (client == null) {
+      throw StateError('SupabaseClient bu test örneğinde tanımlı değil.');
+    }
+    return client;
+  }
+
+  Future<dynamic> _rpc(String fn, {Map<String, dynamic>? params}) {
+    final invoker = _rpcInvoker;
+    if (invoker != null) {
+      return invoker(fn, params: params);
+    }
+    return _requireClient.rpc(fn, params: params);
+  }
 
   static const String _receiptsBucket = 'receipts';
 
   @override
-  String? get currentUserId => _client.auth.currentUser?.id;
+  String? get currentUserId => _overrideUserId ?? _client?.auth.currentUser?.id;
 
   @override
   bool get isSignedIn => currentUserId != null;
 
   @override
   Stream<String?> authStateChanges() {
-    return _client.auth.onAuthStateChange.map(
+    return _requireClient.auth.onAuthStateChange.map(
       (event) => event.session?.user.id,
     );
   }
@@ -39,7 +73,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
     required String password,
   }) async {
     try {
-      final response = await _client.auth.signInWithPassword(
+      final response = await _requireClient.auth.signInWithPassword(
         email: email.trim(),
         password: password,
       );
@@ -74,7 +108,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
     required String password,
   }) async {
     try {
-      final response = await _client.auth.signUp(
+      final response = await _requireClient.auth.signUp(
         email: email.trim(),
         password: password,
         data: {'full_name': fullName.trim()},
@@ -102,7 +136,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<void> signOut() async {
     try {
-      await _client.auth.signOut();
+      await _requireClient.auth.signOut();
     } catch (_) {
       throw const OrtakException('Çıkış yapılırken bir hata oluştu.');
     }
@@ -113,7 +147,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
     final uid = currentUserId;
     if (uid == null) return null;
     try {
-      final row = await _client
+      final row = await _requireClient
           .from('profiles')
           .select()
           .eq('id', uid)
@@ -147,7 +181,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
     }
 
     try {
-      final updated = await _client
+      final updated = await _requireClient
           .from('profiles')
           .update({
             'full_name': fullName.trim(),
@@ -174,7 +208,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<PublicUserLookup?> searchUserByCode(String userCode) async {
     try {
-      final result = await _client.rpc(
+      final result = await _rpc(
         'search_user_by_code',
         params: {'p_code': userCode.trim().toUpperCase()},
       );
@@ -192,7 +226,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<List<Friendship>> getFriends() async {
     try {
-      final result = await _client.rpc('get_my_friends');
+      final result = await _rpc('get_my_friends');
       if (result is! List) return const [];
       return result
           .map(
@@ -212,7 +246,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
       throw const OrtakException('Kendinizi arkadaş olarak ekleyemezsiniz.');
     }
     try {
-      await _client.from('friendships').insert({
+      await _requireClient.from('friendships').insert({
         'user_id': uid,
         'friend_id': friendUserId,
       });
@@ -229,7 +263,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<void> removeFriend(String friendshipId) async {
     try {
-      await _client.from('friendships').delete().eq('id', friendshipId);
+      await _requireClient.from('friendships').delete().eq('id', friendshipId);
     } catch (_) {
       throw const OrtakException('Arkadaş silinirken bir hata oluştu.');
     }
@@ -240,7 +274,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
     bool includeArchived = true,
   }) async {
     try {
-      var query = _client.from('groups').select();
+      var query = _requireClient.from('groups').select();
       if (!includeArchived) {
         query = query.eq('is_archived', false);
       }
@@ -263,21 +297,21 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<SharedGroupDetailData> getGroupDetail(String groupId) async {
     try {
-      final groupRow = await _client
+      final groupRow = await _requireClient
           .from('groups')
           .select()
           .eq('id', groupId)
           .single();
       final group = SharedGroup.fromMap(groupRow);
 
-      final memberRows = await _client
+      final memberRows = await _requireClient
           .from('group_members')
           .select()
           .eq('group_id', groupId)
           .order('joined_at', ascending: true);
       final members = memberRows.map(SharedGroupMember.fromMap).toList();
 
-      final expenseRows = await _client
+      final expenseRows = await _requireClient
           .from('expenses')
           .select()
           .eq('group_id', groupId)
@@ -288,14 +322,14 @@ class SupabaseOrtakRepository implements OrtakRepository {
       final expenseIds = expenses.map((e) => e.id).toList();
       final splits = <SharedExpenseSplit>[];
       if (expenseIds.isNotEmpty) {
-        final splitRows = await _client
+        final splitRows = await _requireClient
             .from('expense_splits')
             .select()
             .inFilter('expense_id', expenseIds);
         splits.addAll(splitRows.map(SharedExpenseSplit.fromMap));
       }
 
-      final requestRows = await _client
+      final requestRows = await _requireClient
           .from('settlement_requests')
           .select()
           .eq('group_id', groupId)
@@ -311,7 +345,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
           .toList();
       final profiles = <String, UserProfile>{};
       if (userIds.isNotEmpty) {
-        final profileRows = await _client
+        final profileRows = await _requireClient
             .from('profiles')
             .select()
             .inFilter('id', userIds);
@@ -346,7 +380,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
       final me = await getMyProfile();
       final myName = me == null || me.fullName.isEmpty ? 'Ben' : me.fullName;
 
-      final groupRow = await _client
+      final groupRow = await _requireClient
           .from('groups')
           .insert({'name': name.trim(), 'created_by': uid})
           .select()
@@ -354,7 +388,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
       final group = SharedGroup.fromMap(groupRow);
 
       // Kurucuyu her zaman üye olarak ekle.
-      await _client.from('group_members').insert({
+      await _requireClient.from('group_members').insert({
         'group_id': group.id,
         'user_id': uid,
         'display_name': myName,
@@ -366,7 +400,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
         if (draft.userId != null && addedUserIds.contains(draft.userId)) {
           continue;
         }
-        await _client.from('group_members').insert({
+        await _requireClient.from('group_members').insert({
           'group_id': group.id,
           'user_id': draft.userId,
           'display_name': draft.displayName.trim(),
@@ -395,7 +429,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<SharedGroup> joinGroupByInviteCode(String inviteCode) async {
     try {
-      final result = await _client.rpc(
+      final result = await _rpc(
         'join_group_by_invite_code',
         params: {'p_invite_code': inviteCode.trim().toUpperCase()},
       );
@@ -418,7 +452,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }) async {
     try {
       final actor = await _currentDisplayName();
-      await _client
+      await _requireClient
           .from('groups')
           .update({'is_archived': isArchived})
           .eq('id', groupId);
@@ -442,7 +476,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }) async {
     try {
       final actor = await _currentDisplayName();
-      await _client.from('group_members').insert({
+      await _requireClient.from('group_members').insert({
         'group_id': groupId,
         'user_id': draft.userId,
         'display_name': draft.displayName.trim(),
@@ -471,7 +505,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
     required String memberId,
   }) async {
     try {
-      await _client
+      await _requireClient
           .from('group_members')
           .delete()
           .eq('id', memberId)
@@ -494,7 +528,9 @@ class SupabaseOrtakRepository implements OrtakRepository {
       final safeExt = (ext == '.png' || ext == '.webp') ? ext : '.jpg';
       final objectPath =
           '$groupId/${DateTime.now().millisecondsSinceEpoch}$safeExt';
-      await _client.storage.from(_receiptsBucket).upload(objectPath, file);
+      await _requireClient.storage
+          .from(_receiptsBucket)
+          .upload(objectPath, file);
       return objectPath;
     } catch (_) {
       throw const OrtakException(
@@ -514,7 +550,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
       return storedPathOrUrl;
     }
     try {
-      return await _client.storage
+      return await _requireClient.storage
           .from(_receiptsBucket)
           .createSignedUrl(storedPathOrUrl, 3600);
     } catch (_) {
@@ -534,46 +570,59 @@ class SupabaseOrtakRepository implements OrtakRepository {
     String? receiptImageUrl,
     required List<ExpenseSplitDraft> splits,
   }) async {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw const OrtakException('Harcama başlığı boş olamaz.');
+    }
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    if (totalKurus <= 0) {
+      throw const OrtakException('Harcama tutarı sıfırdan büyük olmalıdır.');
+    }
+    if (splits.isEmpty) {
+      throw const OrtakException('En az bir pay kaydı gereklidir.');
+    }
+
+    var sumKurus = 0;
+    final splitPayload = <Map<String, dynamic>>[];
+    for (final s in splits) {
+      final shareKurus = DebtSimplifier.toKurus(s.shareAmount);
+      if (shareKurus < 0) {
+        throw const OrtakException('Pay tutarları negatif olamaz.');
+      }
+      sumKurus += shareKurus;
+      splitPayload.add({
+        'member_id': s.memberId,
+        'share_amount': DebtSimplifier.fromKurus(shareKurus),
+        'share_percent': s.sharePercent,
+      });
+    }
+    if (sumKurus != totalKurus) {
+      throw OrtakException(
+        'Payların toplamı harcama tutarına tam eşit olmalıdır '
+        '(fark: ${totalKurus - sumKurus} kuruş).',
+      );
+    }
+
     try {
-      final uid = currentUserId;
-      final actor = await _currentDisplayName();
-
-      final expenseRow = await _client
-          .from('expenses')
-          .insert({
-            'group_id': groupId,
-            'payer_member_id': payerMemberId,
-            'title': title.trim(),
-            'total_amount': totalAmount,
-            'category': category,
-            'split_type': splitType.value,
-            'date': date.toIso8601String(),
-            'receipt_image_url': receiptImageUrl,
-            'is_settlement': false,
-            'created_by': uid,
-          })
-          .select()
-          .single();
-
-      final expenseId = expenseRow['id'] as String;
-      final splitRows = splits
-          .map(
-            (s) => {
-              'expense_id': expenseId,
-              'member_id': s.memberId,
-              'share_amount': s.shareAmount,
-              'share_percent': s.sharePercent,
-            },
-          )
-          .toList();
-      await _client.from('expense_splits').insert(splitRows);
-
-      await _logActivity(
-        groupId: groupId,
-        actorName: actor,
-        actionType: 'expense_added',
-        description: '$actor "${title.trim()}" harcamasını ekledi.',
-        amount: totalAmount,
+      await _rpc(
+        'create_expense_with_splits',
+        params: {
+          'p_group_id': groupId,
+          'p_payer_member_id': payerMemberId,
+          'p_title': trimmedTitle,
+          'p_total_amount': DebtSimplifier.fromKurus(totalKurus),
+          'p_category': category,
+          'p_split_type': splitType.value,
+          'p_date': date.toIso8601String(),
+          'p_receipt_image_url': receiptImageUrl,
+          'p_splits': splitPayload,
+        },
+      );
+    } on PostgrestException catch (e) {
+      throw OrtakException(
+        e.message.isNotEmpty
+            ? e.message
+            : 'Harcama kaydedilirken bir hata oluştu.',
       );
     } catch (_) {
       throw const OrtakException('Harcama kaydedilirken bir hata oluştu.');
@@ -587,7 +636,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }) async {
     try {
       final actor = await _currentDisplayName();
-      await _client
+      await _requireClient
           .from('expenses')
           .delete()
           .eq('id', expenseId)
@@ -612,7 +661,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }) async {
     try {
       final actor = await _currentDisplayName();
-      await _client.from('settlement_requests').insert({
+      await _requireClient.from('settlement_requests').insert({
         'group_id': groupId,
         'from_member_id': fromMemberId,
         'to_member_id': toMemberId,
@@ -634,51 +683,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<void> approveSettlementRequest(String requestId) async {
     try {
-      final actor = await _currentDisplayName();
-      final reqRow = await _client
-          .from('settlement_requests')
-          .select()
-          .eq('id', requestId)
-          .single();
-      final request = SettlementRequest.fromMap(reqRow);
-      if (request.status != SettlementRequestStatus.pending) return;
-
-      final expenseRow = await _client
-          .from('expenses')
-          .insert({
-            'group_id': request.groupId,
-            'payer_member_id': request.fromMemberId,
-            'title': 'Borç Ödemesi',
-            'total_amount': request.amount,
-            'category': ExpenseCategories.settlement,
-            'split_type': SplitType.custom.value,
-            'date': DateTime.now().toIso8601String(),
-            'is_settlement': true,
-            'created_by': currentUserId,
-          })
-          .select()
-          .single();
-
-      await _client.from('expense_splits').insert({
-        'expense_id': expenseRow['id'] as String,
-        'member_id': request.toMemberId,
-        'share_amount': request.amount,
-      });
-
-      await _client
-          .from('settlement_requests')
-          .update({
-            'status': 'approved',
-            'resolved_at': DateTime.now().toIso8601String(),
-          })
-          .eq('id', requestId);
-
-      await _logActivity(
-        groupId: request.groupId,
-        actorName: actor,
-        actionType: 'settlement_approved',
-        description: '$actor ödeme talebini onayladı.',
-        amount: request.amount,
+      await _rpc(
+        'approve_settlement_request',
+        params: {'p_request_id': requestId},
+      );
+    } on PostgrestException catch (e) {
+      throw OrtakException(
+        e.message.isNotEmpty ? e.message : 'Ödeme talebi onaylanamadı.',
       );
     } catch (_) {
       throw const OrtakException('Ödeme talebi onaylanamadı.');
@@ -689,7 +700,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   Future<void> rejectSettlementRequest(String requestId) async {
     try {
       final actor = await _currentDisplayName();
-      final reqRow = await _client
+      final reqRow = await _requireClient
           .from('settlement_requests')
           .update({
             'status': 'rejected',
@@ -714,7 +725,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<List<ActivityLog>> getAllActivityLogs() async {
     try {
-      final rows = await _client
+      final rows = await _requireClient
           .from('activity_logs')
           .select()
           .order('created_at', ascending: false)
@@ -728,7 +739,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Stream<void> watchGroupChanges(String groupId) {
     final controller = StreamController<void>.broadcast();
-    final channel = _client.channel(
+    final channel = _requireClient.channel(
       'ortak-group-$groupId-${DateTime.now().microsecondsSinceEpoch}',
     );
 
@@ -775,7 +786,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
         .subscribe();
 
     controller.onCancel = () {
-      _client.removeChannel(channel);
+      _requireClient.removeChannel(channel);
     };
 
     return controller.stream;
@@ -795,7 +806,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
     double? amount,
   }) async {
     try {
-      await _client.from('activity_logs').insert({
+      await _requireClient.from('activity_logs').insert({
         'group_id': groupId,
         'actor_name': actorName,
         'action_type': actionType,
