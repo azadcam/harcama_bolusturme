@@ -69,6 +69,7 @@ class SharedGroupMember {
     required this.displayName,
     this.isGuest = false,
     required this.joinedAt,
+    this.leftAt,
   });
 
   final String id;
@@ -77,6 +78,10 @@ class SharedGroupMember {
   final String displayName;
   final bool isGuest;
   final DateTime joinedAt;
+  final DateTime? leftAt;
+
+  bool get isActive => leftAt == null;
+  bool get hasLeft => leftAt != null;
 
   factory SharedGroupMember.fromMap(Map<String, dynamic> map) {
     return SharedGroupMember(
@@ -88,6 +93,25 @@ class SharedGroupMember {
       joinedAt:
           DateTime.tryParse(map['joined_at'] as String? ?? '') ??
           DateTime.now(),
+      leftAt: map['left_at'] == null
+          ? null
+          : DateTime.tryParse(map['left_at'] as String),
+    );
+  }
+
+  SharedGroupMember copyWith({
+    String? displayName,
+    DateTime? leftAt,
+    bool clearLeftAt = false,
+  }) {
+    return SharedGroupMember(
+      id: id,
+      groupId: groupId,
+      userId: userId,
+      displayName: displayName ?? this.displayName,
+      isGuest: isGuest,
+      joinedAt: joinedAt,
+      leftAt: clearLeftAt ? null : (leftAt ?? this.leftAt),
     );
   }
 

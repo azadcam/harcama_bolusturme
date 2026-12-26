@@ -505,13 +505,16 @@ class SupabaseOrtakRepository implements OrtakRepository {
     required String memberId,
   }) async {
     try {
-      await _requireClient
-          .from('group_members')
-          .delete()
-          .eq('id', memberId)
-          .eq('group_id', groupId);
+      await _rpc(
+        'leave_or_remove_group_member',
+        params: {'p_group_id': groupId, 'p_member_id': memberId},
+      );
+    } on PostgrestException catch (e) {
+      throw OrtakException(
+        e.message.isNotEmpty ? e.message : 'Üye gruptan çıkarılamadı.',
+      );
     } catch (_) {
-      throw const OrtakException('Üye silinirken bir hata oluştu.');
+      throw const OrtakException('Üye gruptan çıkarılamadı.');
     }
   }
 

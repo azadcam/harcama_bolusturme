@@ -280,7 +280,9 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                         : theme.colorScheme.onSurfaceVariant;
                     return ListTile(
                       title: Text(
-                        m.displayName,
+                        m.hasLeft
+                            ? '${m.displayName} (Ayrıldı)'
+                            : m.displayName,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(
