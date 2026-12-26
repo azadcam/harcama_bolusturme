@@ -138,9 +138,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       color: colorScheme.primary,
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.grid_view_rounded,
-                      color: Colors.white,
+                      color: colorScheme.onPrimary,
                       size: 36,
                     ),
                   ),

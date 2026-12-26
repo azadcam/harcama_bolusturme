@@ -9,6 +9,7 @@ import '../models/user_profile.dart';
 import '../services/iban_helper.dart';
 import '../services/theme_controller.dart';
 import '../services/user_data_export_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/ortak_error_view.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -259,7 +260,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: context.appColors.qrBackground,
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
                                 color: colorScheme.outlineVariant,
@@ -269,7 +270,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               data: _profile!.userCode,
                               version: QrVersions.auto,
                               size: 140,
-                              backgroundColor: Colors.white,
+                              backgroundColor: context.appColors.qrBackground,
                             ),
                           ),
                           const SizedBox(height: 12),

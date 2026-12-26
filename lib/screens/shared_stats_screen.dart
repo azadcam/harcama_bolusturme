@@ -19,15 +19,6 @@ class SharedStatsScreen extends StatelessWidget {
   final SharedGroupDetailData data;
   final String? currentUserId;
 
-  static const List<Color> _palette = [
-    Color(0xFF0F766E),
-    Color(0xFF1D4ED8),
-    Color(0xFFD97706),
-    Color(0xFFDC2626),
-    Color(0xFF7C3AED),
-    Color(0xFF15803D),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final stats = StatsCalculator.calculate(
@@ -37,6 +28,8 @@ class SharedStatsScreen extends StatelessWidget {
       currentUserId: currentUserId,
     );
     final theme = Theme.of(context);
+    final palette = context.appColors.chartPalette;
+    final onAccent = context.appColors.onAccent;
 
     if (stats.expenseCount == 0) {
       return const FintechEmptyState(
@@ -66,7 +59,7 @@ class SharedStatsScreen extends StatelessWidget {
               children: [
                 CircleAvatar(
                   backgroundColor: theme.colorScheme.primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: theme.colorScheme.onPrimary,
                   child: const Icon(Icons.person_outline_rounded),
                 ),
                 const SizedBox(width: 12),
@@ -165,15 +158,15 @@ class SharedStatsScreen extends StatelessWidget {
                       sections: [
                         for (var i = 0; i < stats.categoryStats.length; i++)
                           PieChartSectionData(
-                            color: _palette[i % _palette.length],
+                            color: palette[i % palette.length],
                             value: stats.categoryStats[i].amount,
                             radius: 52,
                             title:
                                 '${stats.categoryStats[i].percentage.toStringAsFixed(0)}%',
-                            titleStyle: const TextStyle(
+                            titleStyle: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: onAccent,
                             ),
                           ),
                       ],
@@ -190,7 +183,7 @@ class SharedStatsScreen extends StatelessWidget {
                           width: 12,
                           height: 12,
                           decoration: BoxDecoration(
-                            color: _palette[i % _palette.length],
+                            color: palette[i % palette.length],
                             borderRadius: BorderRadius.circular(3),
                           ),
                         ),
@@ -294,7 +287,7 @@ class SharedStatsScreen extends StatelessWidget {
                             barRods: [
                               BarChartRodData(
                                 toY: stats.memberPaymentStats[i].totalPaid,
-                                color: _palette[i % _palette.length],
+                                color: palette[i % palette.length],
                                 width: 22,
                                 borderRadius: const BorderRadius.vertical(
                                   top: Radius.circular(6),
