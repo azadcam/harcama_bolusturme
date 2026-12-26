@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/activity_log.dart';
 import '../models/shared_group.dart';
@@ -9,6 +10,7 @@ import '../services/formatters.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
+import '../widgets/status_badge.dart';
 
 class ActivityFeedScreen extends StatefulWidget {
   const ActivityFeedScreen({super.key, required this.repository});
@@ -223,39 +225,56 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        item.isPartial
-                                            ? '${item.fromName} kısmi ödeme bildirdi'
-                                            : '${item.fromName} ödeme bildirdi',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                    Text(
+                                      item.isPartial
+                                          ? '${item.fromName} kısmi ödeme bildirdi'
+                                          : '${item.fromName} ödeme bildirdi',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                     Text(
                                       formatCurrency(item.request.amount),
-                                      style: AppTheme.tabularStyle(
-                                        TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: colorScheme.primary,
-                                        ),
+                                      style: AppTypography.amountSmall(
+                                        context,
+                                        color: colorScheme.primary,
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  item.isPartial
-                                      ? '${item.groupName} • Kalan borç: ${formatCurrency(DebtSimplifier.fromKurus(item.remainingAfterKurus))}'
-                                      : item.groupName,
-                                  style: theme.textTheme.bodySmall,
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    item.isPartial
+                                        ? OrtakStatusBadge.partial(
+                                            compact: true,
+                                          )
+                                        : OrtakStatusBadge.pending(
+                                            compact: true,
+                                          ),
+                                    Text(
+                                      item.isPartial
+                                          ? '${item.groupName} • ${AppStrings.remainingDebtLabel}: '
+                                                '${formatCurrency(DebtSimplifier.fromKurus(item.remainingAfterKurus))}'
+                                          : item.groupName,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 10),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
+                                Wrap(
+                                  alignment: WrapAlignment.end,
+                                  spacing: 8,
+                                  runSpacing: 6,
                                   children: [
                                     TextButton(
                                       onPressed:
@@ -264,9 +283,8 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                           )
                                           ? null
                                           : () => _reject(item.request),
-                                      child: const Text('Reddet'),
+                                      child: const Text(AppStrings.reject),
                                     ),
-                                    const SizedBox(width: 8),
                                     FilledButton(
                                       onPressed:
                                           _processingIds.contains(
@@ -274,7 +292,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                           )
                                           ? null
                                           : () => _approve(item.request),
-                                      child: const Text('Onayla'),
+                                      child: const Text(AppStrings.approve),
                                     ),
                                   ],
                                 ),

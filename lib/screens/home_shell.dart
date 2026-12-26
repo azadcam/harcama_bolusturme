@@ -150,57 +150,75 @@ class _HomeShellState extends State<HomeShell> {
               top: BorderSide(color: Theme.of(context).dividerTheme.color!),
             ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _NavItem(
-                icon: Icons.groups_outlined,
-                selectedIcon: Icons.groups_rounded,
-                label: 'Gruplar',
-                selected: _currentIndex == 0,
-                onTap: () => setState(() => _currentIndex = 0),
+              Expanded(
+                child: _NavItem(
+                  icon: Icons.groups_outlined,
+                  selectedIcon: Icons.groups_rounded,
+                  label: 'Gruplar',
+                  selected: _currentIndex == 0,
+                  onTap: () => setState(() => _currentIndex = 0),
+                ),
               ),
-              _NavItem(
-                icon: Icons.timeline_outlined,
-                selectedIcon: Icons.timeline_rounded,
-                label: 'Akış',
-                selected: _currentIndex == 1,
-                onTap: () => setState(() => _currentIndex = 1),
+              Expanded(
+                child: _NavItem(
+                  icon: Icons.timeline_outlined,
+                  selectedIcon: Icons.timeline_rounded,
+                  label: 'Akış',
+                  selected: _currentIndex == 1,
+                  onTap: () => setState(() => _currentIndex = 1),
+                ),
               ),
-              Tooltip(
-                message: 'Hızlı Harcama Ekle',
-                child: InkWell(
-                  onTap: _onQuickAddPressed,
-                  borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Icon(
-                      Icons.add_rounded,
-                      color: colorScheme.onPrimary,
-                      size: 28,
+              Semantics(
+                button: true,
+                label: 'Hızlı Harcama Ekle',
+                child: Tooltip(
+                  message: 'Hızlı Harcama Ekle',
+                  child: InkWell(
+                    onTap: _onQuickAddPressed,
+                    borderRadius: BorderRadius.circular(18),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(
+                          Icons.add_rounded,
+                          color: colorScheme.onPrimary,
+                          size: 28,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-              _NavItem(
-                icon: Icons.people_outline_rounded,
-                selectedIcon: Icons.people_rounded,
-                label: 'Arkadaşlar',
-                selected: _currentIndex == 2,
-                onTap: () => setState(() => _currentIndex = 2),
+              Expanded(
+                child: _NavItem(
+                  icon: Icons.people_outline_rounded,
+                  selectedIcon: Icons.people_rounded,
+                  label: 'Arkadaşlar',
+                  selected: _currentIndex == 2,
+                  onTap: () => setState(() => _currentIndex = 2),
+                ),
               ),
-              _NavItem(
-                icon: Icons.person_outline_rounded,
-                selectedIcon: Icons.person_rounded,
-                label: 'Profil',
-                selected: _currentIndex == 3,
-                onTap: () => setState(() => _currentIndex = 3),
+              Expanded(
+                child: _NavItem(
+                  icon: Icons.person_outline_rounded,
+                  selectedIcon: Icons.person_rounded,
+                  label: 'Profil',
+                  selected: _currentIndex == 3,
+                  onTap: () => setState(() => _currentIndex = 3),
+                ),
               ),
             ],
           ),
@@ -231,25 +249,36 @@ class _NavItem extends StatelessWidget {
         ? Theme.of(context).colorScheme.primary
         : Theme.of(context).colorScheme.onSurfaceVariant;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(selected ? selectedIcon : icon, color: color, size: 22),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(selected ? selectedIcon : icon, color: color, size: 22),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

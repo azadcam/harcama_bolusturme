@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
@@ -9,6 +10,7 @@ import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../services/iban_helper.dart';
 import '../theme/app_theme.dart';
+import 'status_badge.dart';
 
 class SharedSettlementView extends StatefulWidget {
   const SharedSettlementView({
@@ -215,23 +217,21 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Expanded(
-                            child: Text(
-                              '${from?.displayName ?? 'Üye'} → ${to?.displayName ?? 'Üye'}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                          Text(
+                            '${from?.displayName ?? 'Üye'} → ${to?.displayName ?? 'Üye'}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           Text(
                             formatCurrency(req.amount),
-                            style: AppTheme.tabularStyle(
-                              TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.primary,
-                              ),
+                            style: AppTypography.amountSmall(
+                              context,
+                              color: theme.colorScheme.primary,
                             ),
                           ),
                         ],
@@ -243,75 +243,38 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                           runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primary.withValues(
-                                  alpha: 0.12,
-                                ),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Kısmi Ödeme',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ),
+                            OrtakStatusBadge.partial(compact: true),
                             Text(
-                              'Kalan borç: ${formatCurrency(DebtSimplifier.fromKurus(remainingAfterKurus))}',
-                              style: AppTheme.tabularStyle(
-                                theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
+                              '${AppStrings.remainingDebtLabel}: '
+                              '${formatCurrency(DebtSimplifier.fromKurus(remainingAfterKurus))}',
+                              style: AppTypography.mutedCaption(context),
                             ),
                           ],
                         ),
                       ],
                       const SizedBox(height: 8),
                       if (amCreditor)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 6,
                           children: [
                             TextButton(
                               onPressed: isBusy
                                   ? null
                                   : () => _rejectRequest(context, req),
-                              child: const Text('Reddet'),
+                              child: const Text(AppStrings.reject),
                             ),
-                            const SizedBox(width: 8),
                             FilledButton(
                               onPressed: isBusy
                                   ? null
                                   : () => _approveRequest(context, req),
-                              child: const Text('Onayla'),
+                              child: const Text(AppStrings.approve),
                             ),
                           ],
                         )
                       else
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.hourglass_top_rounded,
-                              size: 16,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Onay Bekliyor',
-                              style: TextStyle(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
+                        OrtakStatusBadge.pending(compact: true),
                     ],
                   ),
                 ),
@@ -343,29 +306,51 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                         : balKurus < 0
                         ? AppTheme.negativeFor(context)
                         : theme.colorScheme.onSurfaceVariant;
-                    return ListTile(
-                      title: Text(
-                        m.hasLeft
-                            ? '${m.displayName} (Ayrıldı)'
-                            : m.displayName,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        balKurus > 0
-                            ? 'Alacaklı'
-                            : balKurus < 0
-                            ? 'Borçlu'
-                            : 'Dengede',
-                        style: TextStyle(color: color),
-                      ),
-                      trailing: Text(
-                        '${balKurus > 0 ? '+' : ''}${formatCurrency(bal)}',
-                        style: AppTheme.tabularStyle(
-                          TextStyle(
-                            color: color,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
+                    final badge = balKurus > 0
+                        ? OrtakStatusBadge.receivable(compact: true)
+                        : balKurus < 0
+                        ? OrtakStatusBadge.debt(compact: true)
+                        : OrtakStatusBadge.settled(compact: true);
+                    final memberTitle = m.hasLeft
+                        ? '${m.displayName} (Ayrıldı)'
+                        : m.displayName;
+                    final amountText =
+                        '${balKurus > 0 ? '+' : ''}${formatCurrency(bal)}';
+                    return Semantics(
+                      container: true,
+                      label: '$memberTitle, $amountText',
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  memberTitle,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  amountText,
+                                  style: AppTypography.amountSmall(
+                                    context,
+                                    color: color,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            badge,
+                          ],
                         ),
                       ),
                     );
@@ -416,41 +401,49 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
               child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
-                  child: Row(
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${transfer.fromMember.displayName} → ${transfer.toMember.displayName}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${transfer.fromMember.displayName} → ${transfer.toMember.displayName}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            formatCurrency(transfer.amount),
+                            style: AppTypography.amountSmall(
+                              context,
+                              color: theme.colorScheme.primary,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              formatCurrency(transfer.amount),
-                              style: AppTheme.tabularStyle(
-                                TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                       if (amDebtor)
-                        FilledButton(
-                          onPressed: () => _openPaySheet(context, transfer),
-                          child: const Text('Öde'),
+                        Semantics(
+                          button: true,
+                          label:
+                              '${transfer.toMember.displayName} kişisine ${formatCurrency(transfer.amount)} öde',
+                          child: FilledButton(
+                            onPressed: () => _openPaySheet(context, transfer),
+                            child: const Text(AppStrings.pay),
+                          ),
                         )
                       else if (amCreditor)
-                        OutlinedButton.icon(
-                          onPressed: () => _sendReminder(context, transfer),
-                          icon: const Icon(Icons.share_outlined, size: 16),
-                          label: const Text('Hatırlat'),
+                        Semantics(
+                          button: true,
+                          label:
+                              '${transfer.fromMember.displayName} kişisine hatırlat',
+                          child: OutlinedButton.icon(
+                            onPressed: () => _sendReminder(context, transfer),
+                            icon: const Icon(Icons.share_outlined, size: 16),
+                            label: const Text(AppStrings.remind),
+                          ),
                         ),
                     ],
                   ),
