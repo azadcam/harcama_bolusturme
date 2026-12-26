@@ -452,15 +452,135 @@ class FakeOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<void> transferGroupOwnership({
+    required String groupId,
+    required String newOwnerUserId,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    final index = groups.indexWhere((g) => g.id == groupId);
+    if (index < 0) throw const OrtakException('Grup bulunamadı.');
+    final group = groups[index];
+    if (group.createdBy != uid) {
+      throw const OrtakException(
+        'Kuruculuğu yalnızca mevcut grup kurucusu devredebilir.',
+        type: OrtakErrorType.permission,
+      );
+    }
+    if (newOwnerUserId == uid) {
+      throw const OrtakException(
+        'Kuruculuk devri için farklı bir aktif üye seçin.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final target = members
+        .where(
+          (m) =>
+              m.groupId == groupId &&
+              m.userId == newOwnerUserId &&
+              m.isActive &&
+              !m.isGuest,
+        )
+        .firstOrNull;
+    if (target == null) {
+      throw const OrtakException(
+        'Kuruculuk yalnızca aktif ve kayıtlı bir grup üyesine devredilebilir.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    groups[index] = SharedGroup(
+      id: group.id,
+      name: group.name,
+      inviteCode: group.inviteCode,
+      createdBy: newOwnerUserId,
+      isArchived: group.isArchived,
+      createdAt: group.createdAt,
+    );
+    final me = profiles[uid];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'ownership_transferred',
+        description:
+            '${me?.fullName ?? 'Üye'}, grup kuruculuğunu ${target.displayName} kişisine devretti.',
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
   Future<void> setGroupArchived({
     required String groupId,
     required bool isArchived,
   }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
     final index = groups.indexWhere((g) => g.id == groupId);
-    if (index >= 0) {
-      groups[index] = groups[index].copyWith(isArchived: isArchived);
-      _notifyGroup(groupId);
+    if (index < 0) throw const OrtakException('Grup bulunamadı.');
+    final group = groups[index];
+    if (group.createdBy != uid) {
+      throw const OrtakException(
+        'Grubu yalnızca grup kurucusu arşivleyebilir.',
+        type: OrtakErrorType.permission,
+      );
     }
+
+    if (isArchived) {
+      final hasPending = settlementRequests.any(
+        (r) => r.groupId == groupId && r.isPending,
+      );
+      if (hasPending) {
+        throw const OrtakException(
+          'Grupta bekleyen ödeme talepleri bulunduğu için grup arşivlenemez.',
+          type: OrtakErrorType.validation,
+        );
+      }
+
+      final groupMembers = members.where((m) => m.groupId == groupId).toList();
+      final groupExpenses = expenses
+          .where((e) => e.groupId == groupId && !e.isDeleted)
+          .toList();
+      final expenseIds = groupExpenses.map((e) => e.id).toSet();
+      final groupSplits = splits
+          .where((s) => expenseIds.contains(s.expenseId))
+          .toList();
+      final summary = DebtSimplifier.simplify(
+        members: groupMembers,
+        expenses: groupExpenses,
+        splits: groupSplits,
+      );
+      final hasUnsettled = summary.netBalancesKurusByMemberId.values.any(
+        (kurus) => kurus != 0,
+      );
+      if (hasUnsettled) {
+        throw const OrtakException(
+          'Grupta kapatılmamış bakiyeler bulunduğu için grup arşivlenemez. Önce tüm borçları sıfırlayın.',
+          type: OrtakErrorType.validation,
+        );
+      }
+    }
+
+    groups[index] = group.copyWith(isArchived: isArchived);
+    final me = profiles[uid];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: isArchived ? 'group_archived' : 'group_unarchived',
+        description: isArchived
+            ? '${me?.fullName ?? 'Üye'} grubu arşivledi.'
+            : '${me?.fullName ?? 'Üye'} grubu arşivden çıkardı.',
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
   }
 
   @override
@@ -536,6 +656,20 @@ class FakeOrtakRepository implements OrtakRepository {
         'Bu üyenin grupta $amt TL borcu olduğu için çıkarılamaz. '
         'Önce hesaplaşmayı tamamlayın.',
       );
+    }
+
+    final group = groups.where((g) => g.id == groupId).firstOrNull;
+    if (target.userId != null && target.userId == group?.createdBy) {
+      final hasOtherActive = members.any(
+        (m) => m.groupId == groupId && m.isActive && m.id != memberId,
+      );
+      if (hasOtherActive) {
+        throw const OrtakException(
+          'Grupta başka aktif üyeler varken kurucu gruptan ayrılamaz. '
+          'Önce kuruculuğu başka bir üyeye devredin.',
+          type: OrtakErrorType.validation,
+        );
+      }
     }
 
     members[index] = target.copyWith(leftAt: DateTime.now());

@@ -417,18 +417,166 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
       ),
     );
     if (confirmed != true) return;
-    await widget.repository.setGroupArchived(
-      groupId: data.group.id,
-      isArchived: archiving,
-    );
-    if (!mounted) return;
-    await _loadData();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(archiving ? 'Grup arşivlendi.' : 'Grup aktifleştirildi.'),
+    try {
+      await widget.repository.setGroupArchived(
+        groupId: data.group.id,
+        isArchived: archiving,
+      );
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            archiving ? 'Grup arşivlendi.' : 'Grup aktifleştirildi.',
+          ),
+        ),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _showTransferOwnershipDialog() async {
+    final data = _data;
+    if (data == null) return;
+    final currentUid = widget.repository.currentUserId;
+    final candidates = data.members
+        .where(
+          (m) =>
+              m.isActive &&
+              !m.isGuest &&
+              m.userId != null &&
+              m.userId != currentUid,
+        )
+        .toList();
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Kuruculuk devredilebilecek başka aktif ve kayıtlı üye bulunmuyor.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final selected = await showDialog<SharedGroupMember>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Kuruculuğu Devret'),
+        children: candidates
+            .map(
+              (m) => SimpleDialogOption(
+                onPressed: () => Navigator.of(dialogContext).pop(m),
+                child: Text(m.displayName),
+              ),
+            )
+            .toList(),
       ),
     );
+    if (selected == null || selected.userId == null || !mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Kuruculuk Devrini Onayla'),
+        content: Text(
+          'Grup kuruculuğunu ${selected.displayName} kişisine devretmek istiyor musunuz?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Devret'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await widget.repository.transferGroupOwnership(
+        groupId: data.group.id,
+        newOwnerUserId: selected.userId!,
+      );
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Kuruculuk ${selected.displayName} kişisine devredildi.',
+          ),
+        ),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _leaveGroup() async {
+    final data = _data;
+    if (data == null) return;
+    final uid = widget.repository.currentUserId;
+    final myMember = data.members
+        .where((m) => m.userId == uid && m.isActive)
+        .firstOrNull;
+    if (myMember == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Gruptan Ayrıl'),
+        content: Text(
+          '"${data.group.name}" grubundan ayrılmak istiyor musunuz? '
+          'Geçmiş harcamalarınız korunur.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Ayrıl'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await widget.repository.removeGroupMember(
+        groupId: data.group.id,
+        memberId: myMember.id,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 
   @override
@@ -453,14 +601,44 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
               onPressed: _showMembersSheet,
             ),
             if (data != null)
-              IconButton(
-                tooltip: group.isArchived ? 'Arşivden çıkar' : 'Grubu arşivle',
-                icon: Icon(
-                  group.isArchived
-                      ? Icons.unarchive_outlined
-                      : Icons.archive_outlined,
-                ),
-                onPressed: _toggleArchive,
+              PopupMenuButton<String>(
+                tooltip: 'Grup ayarları',
+                onSelected: (value) {
+                  switch (value) {
+                    case 'transfer':
+                      _showTransferOwnershipDialog();
+                    case 'archive':
+                      _toggleArchive();
+                    case 'leave':
+                      _leaveGroup();
+                  }
+                },
+                itemBuilder: (context) {
+                  final uid = widget.repository.currentUserId;
+                  final isCreator = data.group.createdBy == uid;
+                  final hasActiveMe = data.members.any(
+                    (m) => m.userId == uid && m.isActive,
+                  );
+                  return [
+                    if (isCreator)
+                      const PopupMenuItem(
+                        value: 'transfer',
+                        child: Text('Kuruculuğu Devret'),
+                      ),
+                    if (isCreator)
+                      PopupMenuItem(
+                        value: 'archive',
+                        child: Text(
+                          group.isArchived ? 'Arşivden Çıkar' : 'Grubu Arşivle',
+                        ),
+                      ),
+                    if (hasActiveMe)
+                      const PopupMenuItem(
+                        value: 'leave',
+                        child: Text('Gruptan Ayrıl'),
+                      ),
+                  ];
+                },
               ),
           ],
           bottom: const TabBar(

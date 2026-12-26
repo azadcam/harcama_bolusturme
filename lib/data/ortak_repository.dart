@@ -57,6 +57,10 @@ abstract class OrtakRepository {
   });
   Future<SharedGroup> joinGroupByInviteCode(String inviteCode);
   Future<String> regenerateInviteCode(String groupId);
+  Future<void> transferGroupOwnership({
+    required String groupId,
+    required String newOwnerUserId,
+  });
   Future<void> setGroupArchived({
     required String groupId,
     required bool isArchived,

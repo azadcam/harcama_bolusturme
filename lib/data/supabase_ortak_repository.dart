@@ -550,23 +550,48 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<void> transferGroupOwnership({
+    required String groupId,
+    required String newOwnerUserId,
+  }) async {
+    try {
+      await _rpc(
+        'transfer_group_ownership',
+        params: {
+          'target_group_id': groupId,
+          'new_owner_user_id': newOwnerUserId,
+        },
+      );
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'transferGroupOwnership',
+        fallbackMessage: 'Grup kuruculuğu devredilemedi.',
+      );
+    }
+  }
+
+  @override
   Future<void> setGroupArchived({
     required String groupId,
     required bool isArchived,
   }) async {
     try {
+      if (isArchived) {
+        await _rpc('archive_group', params: {'target_group_id': groupId});
+        return;
+      }
       final actor = await _currentDisplayName();
       await _requireClient
           .from('groups')
-          .update({'is_archived': isArchived})
+          .update({'is_archived': false})
           .eq('id', groupId);
       await _logActivity(
         groupId: groupId,
         actorName: actor,
-        actionType: isArchived ? 'group_archived' : 'group_unarchived',
-        description: isArchived
-            ? '$actor grubu arşivledi.'
-            : '$actor grubu arşivden çıkardı.',
+        actionType: 'group_unarchived',
+        description: '$actor grubu arşivden çıkardı.',
       );
     } catch (error, stackTrace) {
       throw OrtakErrorMapper.map(

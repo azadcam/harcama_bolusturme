@@ -165,6 +165,8 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       'settlement_rejected' => Icons.cancel_outlined,
       'group_created' => Icons.groups_outlined,
       'group_archived' => Icons.archive_outlined,
+      'ownership_transferred' => Icons.swap_horiz_rounded,
+      'member_left' => Icons.logout_rounded,
       _ => Icons.notifications_none_rounded,
     };
   }
