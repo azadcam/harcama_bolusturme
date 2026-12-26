@@ -5,6 +5,7 @@ import 'package:harcama_bolusturme/models/activity_log.dart';
 import 'package:harcama_bolusturme/models/expense.dart';
 import 'package:harcama_bolusturme/models/expense_history.dart';
 import 'package:harcama_bolusturme/models/friendship.dart';
+import 'package:harcama_bolusturme/models/guest_claim_request.dart';
 import 'package:harcama_bolusturme/models/shared_group.dart';
 import 'package:harcama_bolusturme/models/user_profile.dart';
 import 'package:harcama_bolusturme/services/debt_simplifier.dart';
@@ -55,6 +56,7 @@ class FakeOrtakRepository implements OrtakRepository {
   final List<SettlementRequestInfo> settlementRequests = [];
   final List<ActivityLog> activityLogs = [];
   final List<ExpenseHistoryEntry> expenseHistory = [];
+  final List<GuestClaimRequest> guestClaimRequests = [];
 
   final _authController = StreamController<String?>.broadcast();
   final Map<String, StreamController<void>> _groupStreams = {};
@@ -315,10 +317,16 @@ class FakeOrtakRepository implements OrtakRepository {
     final groupHistory =
         expenseHistory.where((h) => h.groupId == groupId).toList()
           ..sort((a, b) => b.changedAt.compareTo(a.changedAt));
+    final groupClaims =
+        guestClaimRequests.where((c) => c.groupId == groupId).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final memberProfiles = <String, UserProfile>{
       for (final m in groupMembers)
         if (m.userId != null && profiles.containsKey(m.userId))
           m.userId!: profiles[m.userId]!,
+      for (final c in groupClaims)
+        if (profiles.containsKey(c.requesterUserId))
+          c.requesterUserId: profiles[c.requesterUserId]!,
     };
     return SharedGroupDetailData(
       group: group,
@@ -328,6 +336,7 @@ class FakeOrtakRepository implements OrtakRepository {
       settlementRequests: groupRequests,
       memberProfiles: memberProfiles,
       expenseHistory: groupHistory,
+      guestClaimRequests: groupClaims,
     );
   }
 
@@ -1363,6 +1372,222 @@ class FakeOrtakRepository implements OrtakRepository {
       ),
     );
     _notifyGroup(req.groupId);
+  }
+
+  @override
+  Future<void> requestGuestClaim({
+    required String groupId,
+    required String guestMemberId,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    final isActiveMember = members.any(
+      (m) => m.groupId == groupId && m.userId == uid && m.isActive,
+    );
+    if (!isActiveMember) {
+      throw const OrtakException(
+        'Bu talep için grubun aktif üyesi olmalısınız.',
+        type: OrtakErrorType.permission,
+      );
+    }
+    final guest = members
+        .where((m) => m.groupId == groupId && m.id == guestMemberId)
+        .firstOrNull;
+    if (guest == null) {
+      throw const OrtakException(
+        'Misafir üye bu grupta bulunamadı.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+    if (!guest.isGuest || guest.userId != null) {
+      throw const OrtakException(
+        'Bu üye zaten gerçek bir kullanıcı hesabına bağlı.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (guest.hasLeft) {
+      throw const OrtakException(
+        'Ayrılmış bir misafir üye için eşleşme talebi açılamaz.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final hasPending = guestClaimRequests.any(
+      (c) => c.guestMemberId == guestMemberId && c.isPending,
+    );
+    if (hasPending) {
+      throw const OrtakException(
+        'Bu misafir üye için zaten bekleyen bir eşleşme talebi var.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    guestClaimRequests.insert(
+      0,
+      GuestClaimRequest(
+        id: _nextId('gcr'),
+        groupId: groupId,
+        guestMemberId: guestMemberId,
+        requesterUserId: uid,
+        status: 'pending',
+        createdAt: DateTime.now(),
+      ),
+    );
+    final me = profiles[uid];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'guest_claim_requested',
+        description:
+            '${me?.fullName ?? 'Üye'}, "${guest.displayName}" misafir kaydı için eşleşme talebi gönderdi.',
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<void> approveGuestClaim(String claimId) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    final claimIdx = guestClaimRequests.indexWhere((c) => c.id == claimId);
+    if (claimIdx < 0) {
+      throw const OrtakException(
+        'Eşleşme talebi bulunamadı.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+    final claim = guestClaimRequests[claimIdx];
+    final group = groups.where((g) => g.id == claim.groupId).firstOrNull;
+    if (group?.createdBy != uid) {
+      throw const OrtakException(
+        'Misafir eşleşme talebini yalnızca grup kurucusu onaylayabilir.',
+        type: OrtakErrorType.permission,
+      );
+    }
+    if (!claim.isPending) {
+      throw const OrtakException(
+        'Bu eşleşme talebi zaten işleme alınmış.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    final guestIdx = members.indexWhere(
+      (m) => m.groupId == claim.groupId && m.id == claim.guestMemberId,
+    );
+    if (guestIdx < 0 ||
+        !members[guestIdx].isGuest ||
+        members[guestIdx].userId != null) {
+      throw const OrtakException(
+        'Misafir üye kaydı zaten bağlanmış veya bulunamadı.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    final existingIdx = members.indexWhere(
+      (m) =>
+          m.groupId == claim.groupId &&
+          m.userId == claim.requesterUserId &&
+          m.id != claim.guestMemberId,
+    );
+    if (existingIdx >= 0) {
+      final existingId = members[existingIdx].id;
+      final hasRefs =
+          expenses.any((e) => e.payerMemberId == existingId) ||
+          splits.any((s) => s.memberId == existingId) ||
+          settlementRequests.any(
+            (r) => r.fromMemberId == existingId || r.toMemberId == existingId,
+          );
+      if (hasRefs) {
+        throw const OrtakException(
+          'Kullanıcının mevcut üye kaydında harcama veya ödeme bulunduğu için otomatik birleştirme yapılamadı.',
+          type: OrtakErrorType.validation,
+        );
+      }
+      members.removeAt(existingIdx);
+    }
+
+    final updatedGuestIdx = members.indexWhere(
+      (m) => m.groupId == claim.groupId && m.id == claim.guestMemberId,
+    );
+    final guest = members[updatedGuestIdx];
+    final requester = profiles[claim.requesterUserId];
+    members[updatedGuestIdx] = SharedGroupMember(
+      id: guest.id,
+      groupId: guest.groupId,
+      userId: claim.requesterUserId,
+      displayName: requester?.fullName ?? guest.displayName,
+      isGuest: false,
+      joinedAt: guest.joinedAt,
+      leftAt: guest.leftAt,
+    );
+    guestClaimRequests[claimIdx] = claim.copyWith(
+      status: 'approved',
+      resolvedAt: DateTime.now(),
+    );
+    final me = profiles[uid];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: claim.groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'guest_claim_approved',
+        description:
+            '${me?.fullName ?? 'Üye'}, "${guest.displayName}" misafir kaydını '
+            '${requester?.fullName ?? 'kullanıcı'} hesabına bağladı.',
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(claim.groupId);
+  }
+
+  @override
+  Future<void> rejectGuestClaim(String claimId) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    final claimIdx = guestClaimRequests.indexWhere((c) => c.id == claimId);
+    if (claimIdx < 0) {
+      throw const OrtakException(
+        'Eşleşme talebi bulunamadı.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+    final claim = guestClaimRequests[claimIdx];
+    final group = groups.where((g) => g.id == claim.groupId).firstOrNull;
+    if (group?.createdBy != uid) {
+      throw const OrtakException(
+        'Misafir eşleşme talebini yalnızca grup kurucusu reddedebilir.',
+        type: OrtakErrorType.permission,
+      );
+    }
+    if (!claim.isPending) {
+      throw const OrtakException(
+        'Bu eşleşme talebi zaten işleme alınmış.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    guestClaimRequests[claimIdx] = claim.copyWith(
+      status: 'rejected',
+      resolvedAt: DateTime.now(),
+    );
+    final guest = members.where((m) => m.id == claim.guestMemberId).firstOrNull;
+    final me = profiles[uid];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: claim.groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'guest_claim_rejected',
+        description:
+            '${me?.fullName ?? 'Üye'}, "${guest?.displayName ?? 'misafir'}" eşleşme talebini reddetti.',
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(claim.groupId);
   }
 
   @override

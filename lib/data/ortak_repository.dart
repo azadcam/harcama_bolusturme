@@ -118,6 +118,14 @@ abstract class OrtakRepository {
   Future<void> approveSettlementRequest(String requestId);
   Future<void> rejectSettlementRequest(String requestId);
 
+  // Misafir Üyeyi Gerçek Kullanıcıya Bağlama
+  Future<void> requestGuestClaim({
+    required String groupId,
+    required String guestMemberId,
+  });
+  Future<void> approveGuestClaim(String claimId);
+  Future<void> rejectGuestClaim(String claimId);
+
   // Aktivite Akışı & Realtime
   Future<List<ActivityLog>> getAllActivityLogs();
   Stream<void> watchGroupChanges(String groupId);

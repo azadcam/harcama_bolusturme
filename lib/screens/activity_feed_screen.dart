@@ -167,6 +167,9 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       'group_archived' => Icons.archive_outlined,
       'ownership_transferred' => Icons.swap_horiz_rounded,
       'member_left' => Icons.logout_rounded,
+      'guest_claim_requested' => Icons.person_search_outlined,
+      'guest_claim_approved' => Icons.verified_user_outlined,
+      'guest_claim_rejected' => Icons.person_off_outlined,
       _ => Icons.notifications_none_rounded,
     };
   }

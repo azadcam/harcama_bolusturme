@@ -1,4 +1,5 @@
 import 'expense_history.dart';
+import 'guest_claim_request.dart';
 import 'user_profile.dart';
 
 enum SplitType {
@@ -262,6 +263,7 @@ class SharedGroupDetailData {
     required this.settlementRequests,
     required this.memberProfiles,
     this.expenseHistory = const [],
+    this.guestClaimRequests = const [],
   });
 
   final SharedGroup group;
@@ -271,6 +273,7 @@ class SharedGroupDetailData {
   final List<SettlementRequestInfo> settlementRequests;
   final Map<String, UserProfile> memberProfiles;
   final List<ExpenseHistoryEntry> expenseHistory;
+  final List<GuestClaimRequest> guestClaimRequests;
 
   List<ExpenseHistoryEntry> historyForExpense(String expenseId) {
     final entries =
