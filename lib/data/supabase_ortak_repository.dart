@@ -19,21 +19,29 @@ typedef RpcInvoker = Future<dynamic> Function(
   Map<String, dynamic>? params,
 });
 
+typedef StorageRemover = Future<void> Function(
+  String bucket,
+  List<String> paths,
+);
+
 class SupabaseOrtakRepository implements OrtakRepository {
   SupabaseOrtakRepository(SupabaseClient client)
     : _client = client,
       _rpcInvoker = null,
+      _storageRemover = null,
       _overrideUserId = null;
 
   @visibleForTesting
   SupabaseOrtakRepository.withRpcInvoker({
     required this._rpcInvoker,
+    this._storageRemover,
     String? currentUserId,
   }) : _client = null,
        _overrideUserId = currentUserId;
 
   final SupabaseClient? _client;
   final RpcInvoker? _rpcInvoker;
+  final StorageRemover? _storageRemover;
   final String? _overrideUserId;
 
   SupabaseClient get _requireClient {
@@ -633,13 +641,38 @@ class SupabaseOrtakRepository implements OrtakRepository {
     }
   }
 
+  Future<void> _removeReceiptFromStorage(String? receiptPath) async {
+    final trimmed = receiptPath?.trim();
+    if (trimmed == null || trimmed.isEmpty) return;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return;
+    }
+
+    try {
+      final remover = _storageRemover;
+      if (remover != null) {
+        await remover(_receiptsBucket, [trimmed]);
+      } else {
+        await _requireClient.storage.from(_receiptsBucket).remove([trimmed]);
+      }
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[Ortak] Fiş görseli temizlenemedi ($trimmed): $error\n$stackTrace',
+      );
+    }
+  }
+
   @override
   Future<void> deleteExpense({
     required String groupId,
     required String expenseId,
   }) async {
+    dynamic result;
     try {
-      await _rpc('cancel_expense', params: {'p_expense_id': expenseId});
+      result = await _rpc(
+        'cancel_expense',
+        params: {'p_expense_id': expenseId},
+      );
     } on PostgrestException catch (e) {
       throw OrtakException(
         e.message.isNotEmpty
@@ -648,6 +681,10 @@ class SupabaseOrtakRepository implements OrtakRepository {
       );
     } catch (_) {
       throw const OrtakException('Harcama iptal edilirken bir hata oluştu.');
+    }
+
+    if (result is String && result.trim().isNotEmpty) {
+      await _removeReceiptFromStorage(result);
     }
   }
 
