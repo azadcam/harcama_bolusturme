@@ -53,6 +53,7 @@ abstract class OrtakRepository {
     required List<GroupMemberDraft> initialMembers,
   });
   Future<SharedGroup> joinGroupByInviteCode(String inviteCode);
+  Future<String> regenerateInviteCode(String groupId);
   Future<void> setGroupArchived({
     required String groupId,
     required bool isArchived,
