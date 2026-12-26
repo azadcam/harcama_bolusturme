@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../constants/privacy_texts.dart';
 import '../data/ortak_repository.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ortak_logo.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -129,21 +131,8 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    alignment: Alignment.center,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Icon(
-                      Icons.grid_view_rounded,
-                      color: colorScheme.onPrimary,
-                      size: 36,
-                    ),
-                  ),
+                  const Center(child: OrtakLogo(size: 72)),
+                  const SizedBox(height: AppSpacing.lg),
                   Text(
                     'Ortak',
                     style: theme.textTheme.headlineMedium?.copyWith(
