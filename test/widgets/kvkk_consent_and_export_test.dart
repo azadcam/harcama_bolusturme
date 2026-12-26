@@ -105,7 +105,7 @@ void main() {
         200,
         scrollable: listScrollable,
       );
-      await tester.enterText(ibanField, 'TR990006100519786457841399');
+      await tester.enterText(ibanField, 'TR020006100519786457841399');
 
       await tester.scrollUntilVisible(
         find.text('Kaydet'),
@@ -128,7 +128,7 @@ void main() {
       await tester.tap(find.text('Onaylıyorum ve Kaydet'));
       await tester.pumpAndSettle();
       final afterConfirm = await repo.getMyProfile();
-      expect(afterConfirm?.iban, 'TR990006100519786457841399');
+      expect(afterConfirm?.iban, 'TR020006100519786457841399');
 
       // SnackBar'ın kapanmasını bekle
       await tester.pump(const Duration(seconds: 5));

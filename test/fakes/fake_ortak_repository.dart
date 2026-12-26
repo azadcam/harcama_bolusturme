@@ -27,7 +27,7 @@ class FakeOrtakRepository implements OrtakRepository {
       fullName: 'Ayşe Demir',
       email: 'ayse@example.com',
       userCode: 'ORT-2002',
-      iban: 'TR440006200123456789012345',
+      iban: 'TR340006200123456789012345',
       bankName: 'Garanti BBVA',
       ibanHolderName: 'Ayşe Demir',
       createdAt: now,
@@ -215,7 +215,7 @@ class FakeOrtakRepository implements OrtakRepository {
     if (normalizedIban != null &&
         !IbanHelper.isValidTurkishIban(normalizedIban)) {
       throw const OrtakException(
-        'IBAN TR ile başlamalı ve toplam 26 karakter (TR + 24 rakam) olmalıdır.',
+        'Geçersiz IBAN. TR ile başlayan ve mod-97 kontrolünü geçen 26 haneli bir IBAN girin.',
       );
     }
     final updated = current.copyWith(
