@@ -1045,7 +1045,7 @@ class _InviteCodeDialogState extends State<_InviteCodeDialog> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.appColors.qrBackground,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: SizedBox(
@@ -1055,7 +1055,7 @@ class _InviteCodeDialogState extends State<_InviteCodeDialog> {
                       data: _inviteCode,
                       version: QrVersions.auto,
                       size: 160,
-                      backgroundColor: Colors.white,
+                      backgroundColor: context.appColors.qrBackground,
                     ),
                   ),
                 ),

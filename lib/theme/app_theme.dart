@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_tokens.dart';
+
+export 'app_tokens.dart';
+
 abstract final class AppTheme {
   static const Color emerald = Color(0xFF0F766E);
   static const Color emeraldLight = Color(0xFF2DD4BF);
@@ -16,23 +20,13 @@ abstract final class AppTheme {
   static const Color negative = Color(0xFFDC2626);
   static const Color negativeDark = Color(0xFFF87171);
 
-  static Color positiveFor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? positiveDark
-        : positive;
-  }
+  static Color positiveFor(BuildContext context) => context.appColors.positive;
 
-  static Color negativeFor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? negativeDark
-        : negative;
-  }
+  static Color negativeFor(BuildContext context) => context.appColors.negative;
 
-  static TextStyle tabularStyle(TextStyle? base) {
-    return (base ?? const TextStyle()).copyWith(
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-  }
+  static Color pendingFor(BuildContext context) => context.appColors.pending;
+
+  static TextStyle tabularStyle(TextStyle? base) => AppTypography.tabular(base);
 
   static ThemeData light() {
     final colorScheme = ColorScheme.fromSeed(
@@ -45,6 +39,7 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      extensions: const [AppColors.light],
       scaffoldBackgroundColor: lightBackground,
       appBarTheme: const AppBarTheme(
         backgroundColor: lightBackground,
@@ -57,7 +52,7 @@ abstract final class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.card),
           side: const BorderSide(color: lightBorder, width: 1),
         ),
       ),
@@ -65,32 +60,38 @@ abstract final class AppTheme {
         filled: true,
         fillColor: lightCard,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.button),
           borderSide: const BorderSide(color: lightBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.button),
           borderSide: const BorderSide(color: lightBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.button),
           borderSide: const BorderSide(color: emerald, width: 1.5),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.button),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg + 2,
+            vertical: AppSpacing.md + 1,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.button),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
           side: const BorderSide(color: lightBorder),
         ),
       ),
@@ -109,6 +110,7 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      extensions: const [AppColors.dark],
       scaffoldBackgroundColor: darkBackground,
       appBarTheme: const AppBarTheme(
         backgroundColor: darkBackground,
@@ -121,7 +123,7 @@ abstract final class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.card),
           side: const BorderSide(color: darkBorder, width: 1),
         ),
       ),
@@ -129,32 +131,38 @@ abstract final class AppTheme {
         filled: true,
         fillColor: darkCard,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.button),
           borderSide: const BorderSide(color: darkBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.button),
           borderSide: const BorderSide(color: darkBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.button),
           borderSide: const BorderSide(color: emeraldLight, width: 1.5),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.button),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg + 2,
+            vertical: AppSpacing.md + 1,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.button),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
           side: const BorderSide(color: darkBorder),
         ),
       ),

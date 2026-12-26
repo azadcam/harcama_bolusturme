@@ -248,7 +248,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                               ),
                               leading: CircleAvatar(
                                 backgroundColor: colorScheme.primary,
-                                foregroundColor: Colors.white,
+                                foregroundColor: colorScheme.onPrimary,
                                 child: Text(
                                   _searchResult!.fullName.isNotEmpty
                                       ? _searchResult!.fullName[0].toUpperCase()
@@ -320,7 +320,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                             alpha: 0.14,
                                           ),
                                     foregroundColor: isSelected
-                                        ? Colors.white
+                                        ? colorScheme.onPrimary
                                         : colorScheme.primary,
                                     child: Icon(
                                       isSelected

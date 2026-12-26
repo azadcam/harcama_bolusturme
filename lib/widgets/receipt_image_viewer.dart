@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_theme.dart';
+
 class ReceiptImageViewer extends StatelessWidget {
   const ReceiptImageViewer({super.key, required this.imagePath, this.title});
 
@@ -26,12 +28,14 @@ class ReceiptImageViewer extends StatelessWidget {
     final file = isRemote ? null : File(imagePath);
     final localExists = file != null && file.existsSync();
 
+    final appColors = context.appColors;
+
     return Dialog.fullscreen(
       child: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: appColors.viewerBackground,
         appBar: AppBar(
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
+          backgroundColor: appColors.viewerBackground,
+          foregroundColor: appColors.viewerForeground,
           title: Text(title ?? 'Fiş Görseli'),
         ),
         body: Center(
@@ -44,8 +48,8 @@ class ReceiptImageViewer extends StatelessWidget {
                     fit: BoxFit.contain,
                     loadingBuilder: (context, child, progress) {
                       if (progress == null) return child;
-                      return const CircularProgressIndicator(
-                        color: Colors.white,
+                      return CircularProgressIndicator(
+                        color: appColors.viewerForeground,
                       );
                     },
                     errorBuilder: (context, error, stackTrace) {
@@ -77,16 +81,21 @@ class _MissingImageMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(24),
+    final appColors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.xxl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.broken_image_outlined, size: 64, color: Colors.white70),
-          SizedBox(height: 12),
+          Icon(
+            Icons.broken_image_outlined,
+            size: 64,
+            color: appColors.viewerMuted,
+          ),
+          const SizedBox(height: AppSpacing.md),
           Text(
             'Fiş fotoğrafı görüntülenemedi.',
-            style: TextStyle(color: Colors.white, fontSize: 16),
+            style: TextStyle(color: appColors.viewerForeground, fontSize: 16),
             textAlign: TextAlign.center,
           ),
         ],

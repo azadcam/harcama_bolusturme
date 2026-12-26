@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_theme.dart';
+
 class FintechSkeletonList extends StatefulWidget {
   const FintechSkeletonList({super.key, this.itemCount = 4});
 
@@ -141,17 +143,11 @@ class MemberAvatarStack extends StatelessWidget {
   final List<String> names;
   final int maxShown;
 
-  static const List<Color> _avatarColors = [
-    Color(0xFF0F766E),
-    Color(0xFF1D4ED8),
-    Color(0xFFD97706),
-    Color(0xFF7C3AED),
-    Color(0xFFBE123C),
-  ];
-
   @override
   Widget build(BuildContext context) {
     if (names.isEmpty) return const SizedBox.shrink();
+    final avatarPalette = context.appColors.avatarPalette;
+    final onAccent = context.appColors.onAccent;
     final visible = names.take(maxShown).toList();
     final extra = names.length - visible.length;
     final totalItems = visible.length + (extra > 0 ? 1 : 0);
@@ -169,12 +165,12 @@ class MemberAvatarStack extends StatelessWidget {
                 backgroundColor: Theme.of(context).colorScheme.surface,
                 child: CircleAvatar(
                   radius: 12,
-                  backgroundColor: _avatarColors[i % _avatarColors.length],
+                  backgroundColor: avatarPalette[i % avatarPalette.length],
                   child: Text(
                     _initials(visible[i]),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
-                      color: Colors.white,
+                      color: onAccent,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
