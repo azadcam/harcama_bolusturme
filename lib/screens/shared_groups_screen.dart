@@ -256,12 +256,13 @@ class _OverallSummaryCard extends StatelessWidget {
     final theme = Theme.of(context);
     final posColor = AppTheme.positiveFor(context);
     final negColor = AppTheme.negativeFor(context);
+    final neutralColor = AppTheme.neutralFor(context);
     final netKurus = DebtSimplifier.toKurus(net);
-    final netColor = netKurus > 0
-        ? posColor
-        : netKurus < 0
-        ? negColor
-        : theme.colorScheme.onSurface;
+    final receivableKurus = DebtSimplifier.toKurus(receivable);
+    final debtKurus = DebtSimplifier.toKurus(debt);
+    final netColor = AppTheme.balanceColorFor(context, netKurus);
+    final receivableColor = receivableKurus > 0 ? posColor : neutralColor;
+    final debtColor = debtKurus > 0 ? negColor : neutralColor;
 
     final badge = netKurus > 0
         ? OrtakStatusBadge.receivable(compact: true)
@@ -278,13 +279,13 @@ class _OverallSummaryCard extends StatelessWidget {
           '${AppStrings.totalDebt}: ${formatCurrency(debt)}.',
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Wrap(
-                spacing: 8,
-                runSpacing: 6,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
@@ -296,7 +297,7 @@ class _OverallSummaryCard extends StatelessWidget {
                   badge,
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.sm),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -305,7 +306,7 @@ class _OverallSummaryCard extends StatelessWidget {
                   style: AppTypography.amountLarge(context, color: netColor),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.md),
               Row(
                 children: [
                   Expanded(
@@ -318,7 +319,7 @@ class _OverallSummaryCard extends StatelessWidget {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: AppSpacing.xs),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
@@ -326,7 +327,7 @@ class _OverallSummaryCard extends StatelessWidget {
                             formatCurrency(receivable),
                             style: AppTypography.amountSmall(
                               context,
-                              color: posColor,
+                              color: receivableColor,
                             ),
                           ),
                         ),
@@ -340,7 +341,7 @@ class _OverallSummaryCard extends StatelessWidget {
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(left: 16),
+                      padding: const EdgeInsets.only(left: AppSpacing.lg),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -350,7 +351,7 @@ class _OverallSummaryCard extends StatelessWidget {
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: AppSpacing.xs),
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
@@ -358,7 +359,7 @@ class _OverallSummaryCard extends StatelessWidget {
                               formatCurrency(debt),
                               style: AppTypography.amountSmall(
                                 context,
-                                color: negColor,
+                                color: debtColor,
                               ),
                             ),
                           ),
@@ -397,16 +398,13 @@ class _GroupCard extends StatelessWidget {
         .fold<int>(0, (sum, e) => sum + DebtSimplifier.toKurus(e.totalAmount));
     final totalExpense = DebtSimplifier.fromKurus(totalExpenseKurus);
     final balanceKurus = DebtSimplifier.toKurus(myBalance);
-    final balanceColor = balanceKurus > 0
-        ? AppTheme.positiveFor(context)
-        : balanceKurus < 0
-        ? AppTheme.negativeFor(context)
-        : theme.colorScheme.onSurfaceVariant;
+    final balanceColor = AppTheme.balanceColorFor(context, balanceKurus);
+    final neutralColor = AppTheme.neutralFor(context);
     final balanceLabel = balanceKurus > 0
         ? '+${formatCurrency(myBalance)}'
         : balanceKurus < 0
         ? formatCurrency(myBalance)
-        : AppStrings.settledStatus;
+        : formatCurrency(0);
     final badge = balanceKurus > 0
         ? OrtakStatusBadge.receivable(compact: true)
         : balanceKurus < 0
@@ -416,12 +414,12 @@ class _GroupCard extends StatelessWidget {
         ? '${AppStrings.receivableStatus}: $balanceLabel'
         : balanceKurus < 0
         ? '${AppStrings.debtorStatus}: $balanceLabel'
-        : AppStrings.settledStatus;
+        : '${AppStrings.settledStatus}: $balanceLabel';
 
     return Semantics(
       button: true,
       label:
-          '${data.group.name}, $semanticStatus, toplam ${formatCurrency(totalExpense)}',
+          '${data.group.name}, $semanticStatus, ${AppStrings.totalExpenseLabel} ${formatCurrency(totalExpense)}',
       child: Card(
         child: InkWell(
           borderRadius: AppRadii.cardBorder,
@@ -454,7 +452,7 @@ class _GroupCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 badge,
-                const SizedBox(height: AppSpacing.md - 2),
+                const SizedBox(height: AppSpacing.md),
                 Wrap(
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.xs,
@@ -471,8 +469,13 @@ class _GroupCard extends StatelessWidget {
                       profiles: data.memberProfiles,
                     ),
                     Text(
-                      'Toplam: ${formatCurrency(totalExpense)}',
-                      style: AppTypography.mutedCaption(context),
+                      '${AppStrings.totalExpenseLabel}: ${formatCurrency(totalExpense)}',
+                      style: AppTypography.tabular(
+                        theme.textTheme.bodySmall?.copyWith(
+                          color: neutralColor,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                     ),
                   ],
                 ),

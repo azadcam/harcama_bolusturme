@@ -10,6 +10,7 @@ abstract final class AppStrings {
 
   // Özet ve bakiye durumları (suçlayıcı olmayan doğal ton)
   static const String overallSummary = 'Genel Durum';
+  static const String totalExpenseLabel = 'Toplam harcama';
   static const String totalReceivable = 'Toplam Alacak';
   static const String totalDebt = 'Toplam Borç';
   static const String receivableStatus = 'Alacaklı';

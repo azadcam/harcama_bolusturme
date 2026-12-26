@@ -19,6 +19,7 @@ abstract final class AppRadii {
   static const double card = 16;
   static const double sheet = 20;
   static const double dialog = 24;
+  static const double pill = 999;
 
   static final BorderRadius smBorder = BorderRadius.circular(sm);
   static final BorderRadius chipBorder = BorderRadius.circular(chip);
@@ -26,6 +27,7 @@ abstract final class AppRadii {
   static final BorderRadius cardBorder = BorderRadius.circular(card);
   static final BorderRadius sheetBorder = BorderRadius.circular(sheet);
   static final BorderRadius dialogBorder = BorderRadius.circular(dialog);
+  static final BorderRadius pillBorder = BorderRadius.circular(pill);
 }
 
 /// Başlık, gövde ve tutarlar için merkezi tipografi yardımcıları.
@@ -82,6 +84,7 @@ class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
     required this.positive,
     required this.negative,
+    required this.neutral,
     required this.pending,
     required this.surfaceCard,
     required this.subtleBorder,
@@ -97,6 +100,7 @@ class AppColors extends ThemeExtension<AppColors> {
 
   final Color positive;
   final Color negative;
+  final Color neutral;
   final Color pending;
   final Color surfaceCard;
   final Color subtleBorder;
@@ -112,6 +116,7 @@ class AppColors extends ThemeExtension<AppColors> {
   static const AppColors light = AppColors(
     positive: Color(0xFF15803D),
     negative: Color(0xFFDC2626),
+    neutral: Color(0xFF475569),
     pending: Color(0xFFB45309),
     surfaceCard: Color(0xFFFFFFFF),
     subtleBorder: Color(0xFFE5E7EB),
@@ -141,7 +146,8 @@ class AppColors extends ThemeExtension<AppColors> {
   static const AppColors dark = AppColors(
     positive: Color(0xFF4ADE80),
     negative: Color(0xFFF87171),
-    pending: Color(0xFFFBBF24),
+    neutral: Color(0xFF94A3B8),
+    pending: Color(0xFFFB923C),
     surfaceCard: Color(0xFF182026),
     subtleBorder: Color(0xFF26323B),
     mutedText: Color(0xFF9CA3AF),
@@ -153,7 +159,7 @@ class AppColors extends ThemeExtension<AppColors> {
     chartPalette: [
       Color(0xFF2DD4BF),
       Color(0xFF60A5FA),
-      Color(0xFFFBBF24),
+      Color(0xFFFB923C),
       Color(0xFFF87171),
       Color(0xFFA78BFA),
       Color(0xFF4ADE80),
@@ -171,6 +177,7 @@ class AppColors extends ThemeExtension<AppColors> {
   AppColors copyWith({
     Color? positive,
     Color? negative,
+    Color? neutral,
     Color? pending,
     Color? surfaceCard,
     Color? subtleBorder,
@@ -186,6 +193,7 @@ class AppColors extends ThemeExtension<AppColors> {
     return AppColors(
       positive: positive ?? this.positive,
       negative: negative ?? this.negative,
+      neutral: neutral ?? this.neutral,
       pending: pending ?? this.pending,
       surfaceCard: surfaceCard ?? this.surfaceCard,
       subtleBorder: subtleBorder ?? this.subtleBorder,
@@ -206,6 +214,7 @@ class AppColors extends ThemeExtension<AppColors> {
     return AppColors(
       positive: Color.lerp(positive, other.positive, t) ?? positive,
       negative: Color.lerp(negative, other.negative, t) ?? negative,
+      neutral: Color.lerp(neutral, other.neutral, t) ?? neutral,
       pending: Color.lerp(pending, other.pending, t) ?? pending,
       surfaceCard: Color.lerp(surfaceCard, other.surfaceCard, t) ?? surfaceCard,
       subtleBorder:

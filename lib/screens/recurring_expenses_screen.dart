@@ -155,7 +155,7 @@ class _RecurringExpensesScreenState extends State<RecurringExpensesScreen> {
                               style: AppTheme.tabularStyle(
                                 TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: Theme.of(context).colorScheme.primary,
+                                  color: AppTheme.neutralFor(context),
                                 ),
                               ),
                             ),

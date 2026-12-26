@@ -249,7 +249,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                       formatCurrency(item.request.amount),
                                       style: AppTypography.amountSmall(
                                         context,
-                                        color: colorScheme.primary,
+                                        color: AppTheme.neutralFor(context),
                                       ),
                                     ),
                                   ],
@@ -346,7 +346,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                     style: AppTheme.tabularStyle(
                                       TextStyle(
                                         fontWeight: FontWeight.bold,
-                                        color: colorScheme.primary,
+                                        color: AppTheme.neutralFor(context),
                                       ),
                                     ),
                                   ),
