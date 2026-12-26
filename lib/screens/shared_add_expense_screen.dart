@@ -1,6 +1,7 @@
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/expense.dart';
 import '../models/shared_group.dart';
@@ -50,6 +51,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
   String? _payerMemberId;
   late Set<String> _selectedMemberIds;
   SplitType _splitType = SplitType.equal;
+  String? _splitModeError;
   String? _localReceiptPath;
   bool _isScanning = false;
   bool _isSaving = false;
@@ -164,7 +166,38 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     }
   }
 
-  void _onChanged() => setState(() {});
+  void _onChanged() {
+    if (_splitModeError != null) {
+      _splitModeError = null;
+    }
+    setState(() {});
+  }
+
+  void _clearControllers(Map<String, TextEditingController> controllers) {
+    for (final controller in controllers.values) {
+      controller
+        ..removeListener(_onChanged)
+        ..clear()
+        ..addListener(_onChanged);
+    }
+  }
+
+  void _onSplitTypeChanged(SplitType nextType) {
+    if (nextType == _splitType) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    switch (_splitType) {
+      case SplitType.equal:
+        break;
+      case SplitType.custom:
+        _clearControllers(_customControllers);
+      case SplitType.percent:
+        _clearControllers(_percentControllers);
+    }
+    setState(() {
+      _splitType = nextType;
+      _splitModeError = null;
+    });
+  }
 
   List<SharedGroupMember> get _selectedMembers => _selectableMembers
       .where((m) => _selectedMemberIds.contains(m.id))
@@ -216,15 +249,17 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     if (totalKurus <= 0 || participants.isEmpty) {
       return false;
     }
-    if (_splitType == SplitType.custom) {
-      final status = _computeCustomRemaining(totalKurus, participants);
-      return !status.hasInvalid && status.remainingKurus == 0;
-    }
-    if (_splitType == SplitType.percent) {
-      final status = _computePercentRemaining(participants);
-      return !status.hasInvalid && status.remainingBp == 0;
-    }
-    return true;
+    return switch (_splitType) {
+      SplitType.equal => true,
+      SplitType.custom => () {
+        final status = _computeCustomRemaining(totalKurus, participants);
+        return !status.hasInvalid && status.remainingKurus == 0;
+      }(),
+      SplitType.percent => () {
+        final status = _computePercentRemaining(participants);
+        return !status.hasInvalid && status.remainingBp == 0;
+      }(),
+    };
   }
 
   Future<void> _pickDate() async {
@@ -318,75 +353,82 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
 
     final totalKurus = DebtSimplifier.toKurus(totalAmount);
     final splitDrafts = <ExpenseSplitDraft>[];
-    if (_splitType == SplitType.equal) {
-      final shares = DebtSimplifier.splitEqually(
-        DebtSimplifier.fromKurus(totalKurus),
-        participants.length,
-      );
-      for (var i = 0; i < participants.length; i++) {
-        splitDrafts.add(
-          ExpenseSplitDraft(
-            memberId: participants[i].id,
-            shareAmount: shares[i],
-          ),
+    switch (_splitType) {
+      case SplitType.equal:
+        final shares = DebtSimplifier.splitEqually(
+          DebtSimplifier.fromKurus(totalKurus),
+          participants.length,
         );
-      }
-    } else if (_splitType == SplitType.custom) {
-      var sumKurus = 0;
-      for (final member in participants) {
-        final raw = _customControllers[member.id]?.text.trim() ?? '';
-        final share = raw.isEmpty ? 0.0 : parseAmount(raw);
-        if (share == null || share < 0) {
-          _showError('${member.displayName} için geçerli bir tutar girin.');
+        for (var i = 0; i < participants.length; i++) {
+          splitDrafts.add(
+            ExpenseSplitDraft(
+              memberId: participants[i].id,
+              shareAmount: shares[i],
+            ),
+          );
+        }
+      case SplitType.custom:
+        var sumKurus = 0;
+        for (final member in participants) {
+          final raw = _customControllers[member.id]?.text.trim() ?? '';
+          final share = raw.isEmpty ? 0.0 : parseAmount(raw);
+          if (share == null || share < 0) {
+            final msg = '${member.displayName} için geçerli bir tutar girin.';
+            setState(() => _splitModeError = msg);
+            _showError(msg);
+            return;
+          }
+          final shareKurus = DebtSimplifier.toKurus(share);
+          sumKurus += shareKurus;
+          splitDrafts.add(
+            ExpenseSplitDraft(
+              memberId: member.id,
+              shareAmount: DebtSimplifier.fromKurus(shareKurus),
+            ),
+          );
+        }
+        if (sumKurus != totalKurus) {
+          final msg =
+              'Özel tutarların toplamı ${formatCurrency(DebtSimplifier.fromKurus(totalKurus))} olmalıdır.';
+          setState(() => _splitModeError = msg);
+          _showError(msg);
           return;
         }
-        final shareKurus = DebtSimplifier.toKurus(share);
-        sumKurus += shareKurus;
-        splitDrafts.add(
-          ExpenseSplitDraft(
-            memberId: member.id,
-            shareAmount: DebtSimplifier.fromKurus(shareKurus),
-          ),
-        );
-      }
-      if (sumKurus != totalKurus) {
-        _showError(
-          'Özel tutarların toplamı ${formatCurrency(DebtSimplifier.fromKurus(totalKurus))} olmalıdır.',
-        );
-        return;
-      }
-    } else {
-      final percents = <double>[];
-      var percentBpSum = 0;
-      for (final member in participants) {
-        final raw = _percentControllers[member.id]?.text.trim() ?? '';
-        final pct = raw.isEmpty ? 0.0 : parseAmount(raw);
-        if (pct == null || pct < 0) {
-          _showError('${member.displayName} için geçerli bir yüzde girin.');
+      case SplitType.percent:
+        final percents = <double>[];
+        var percentBpSum = 0;
+        for (final member in participants) {
+          final raw = _percentControllers[member.id]?.text.trim() ?? '';
+          final pct = raw.isEmpty ? 0.0 : parseAmount(raw);
+          if (pct == null || pct < 0) {
+            final msg = '${member.displayName} için geçerli bir yüzde girin.';
+            setState(() => _splitModeError = msg);
+            _showError(msg);
+            return;
+          }
+          percents.add(pct);
+          percentBpSum += DebtSimplifier.toBasisPoints(pct);
+        }
+        if (percentBpSum != 10000) {
+          final msg =
+              'Yüzdelerin toplamı %100 olmalıdır (girilen: %${(percentBpSum / 100).toStringAsFixed(2)}).';
+          setState(() => _splitModeError = msg);
+          _showError(msg);
           return;
         }
-        percents.add(pct);
-        percentBpSum += DebtSimplifier.toBasisPoints(pct);
-      }
-      if (percentBpSum != 10000) {
-        _showError(
-          'Yüzdelerin toplamı %100 olmalıdır (girilen: %${(percentBpSum / 100).toStringAsFixed(2)}).',
+        final shares = DebtSimplifier.splitByPercentages(
+          DebtSimplifier.fromKurus(totalKurus),
+          percents,
         );
-        return;
-      }
-      final shares = DebtSimplifier.splitByPercentages(
-        DebtSimplifier.fromKurus(totalKurus),
-        percents,
-      );
-      for (var i = 0; i < participants.length; i++) {
-        splitDrafts.add(
-          ExpenseSplitDraft(
-            memberId: participants[i].id,
-            shareAmount: shares[i],
-            sharePercent: DebtSimplifier.toBasisPoints(percents[i]) / 100.0,
-          ),
-        );
-      }
+        for (var i = 0; i < participants.length; i++) {
+          splitDrafts.add(
+            ExpenseSplitDraft(
+              memberId: participants[i].id,
+              shareAmount: shares[i],
+              sharePercent: DebtSimplifier.toBasisPoints(percents[i]) / 100.0,
+            ),
+          );
+        }
     }
 
     setState(() => _isSaving = true);
@@ -451,6 +493,214 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     );
   }
 
+  Widget _buildSplitModeSection(
+    BuildContext context,
+    List<SharedGroupMember> participants,
+    List<double> equalShares,
+    int totalKurus,
+  ) {
+    return switch (_splitType) {
+      SplitType.equal => _buildEqualSplitSection(
+        context,
+        participants,
+        equalShares,
+      ),
+      SplitType.custom => _buildCustomSplitSection(
+        context,
+        participants,
+        totalKurus,
+      ),
+      SplitType.percent => _buildPercentSplitSection(
+        context,
+        participants,
+        totalKurus,
+      ),
+    };
+  }
+
+  Widget _buildEqualSplitSection(
+    BuildContext context,
+    List<SharedGroupMember> participants,
+    List<double> equalShares,
+  ) {
+    if (equalShares.isNotEmpty) {
+      return _SplitPreviewCard(
+        title: AppStrings.splitPreviewTitle,
+        entries: [
+          for (var i = 0; i < participants.length; i++)
+            (
+              name: participants[i].displayName,
+              amount: equalShares[i],
+              detail: null,
+            ),
+        ],
+      );
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Row(
+          children: [
+            Icon(
+              Icons.info_outline_rounded,
+              size: 18,
+              color: context.appColors.mutedText,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                participants.isEmpty
+                    ? AppStrings.equalSplitSelectParticipantHint
+                    : AppStrings.equalSplitEnterAmountHint,
+                style: AppTypography.mutedCaption(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCustomSplitSection(
+    BuildContext context,
+    List<SharedGroupMember> participants,
+    int totalKurus,
+  ) {
+    final customStatus = _computeCustomRemaining(totalKurus, participants);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _RemainingBanner(
+          isBalanced:
+              totalKurus > 0 &&
+              !customStatus.hasInvalid &&
+              customStatus.remainingKurus == 0,
+          text:
+              _splitModeError ??
+              (customStatus.hasInvalid
+                  ? 'Geçersiz tutar girildi'
+                  : customStatus.remainingKurus == 0 && totalKurus > 0
+                  ? 'Kalan: 0,00 ₺ (Tam eşleşti)'
+                  : customStatus.remainingKurus > 0
+                  ? 'Kalan: ${formatCurrency(DebtSimplifier.fromKurus(customStatus.remainingKurus))}'
+                  : 'Fazla: ${formatCurrency(DebtSimplifier.fromKurus(-customStatus.remainingKurus))}'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        ...participants.map((member) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: TextFormField(
+              controller: _customControllers[member.id],
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: '${member.displayName} tutarı (₺)',
+                hintText: '0,00',
+              ),
+            ),
+          );
+        }),
+        if (participants.isNotEmpty)
+          _SplitPreviewCard(
+            title: AppStrings.splitPreviewTitle,
+            entries: [
+              for (final member in participants)
+                (
+                  name: member.displayName,
+                  amount: () {
+                    final raw =
+                        _customControllers[member.id]?.text.trim() ?? '';
+                    final parsed = parseAmount(raw);
+                    if (parsed == null || parsed < 0) return 0.0;
+                    return DebtSimplifier.fromKurus(
+                      DebtSimplifier.toKurus(parsed),
+                    );
+                  }(),
+                  detail: null,
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildPercentSplitSection(
+    BuildContext context,
+    List<SharedGroupMember> participants,
+    int totalKurus,
+  ) {
+    final percentStatus = _computePercentRemaining(participants);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _RemainingBanner(
+          isBalanced:
+              !percentStatus.hasInvalid && percentStatus.remainingBp == 0,
+          text:
+              _splitModeError ??
+              (percentStatus.hasInvalid
+                  ? 'Geçersiz yüzde girildi'
+                  : percentStatus.remainingBp == 0
+                  ? 'Kalan: %0,00 (Tam eşleşti)'
+                  : percentStatus.remainingBp > 0
+                  ? 'Kalan: %${(percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}'
+                  : 'Fazla: %${(-percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        ...participants.map((member) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: TextFormField(
+              controller: _percentControllers[member.id],
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: '${member.displayName} yüzdesi (%)',
+                hintText: '50',
+                suffixText: '%',
+              ),
+            ),
+          );
+        }),
+        if (totalKurus > 0 && participants.isNotEmpty)
+          _SplitPreviewCard(
+            title: AppStrings.splitPreviewTitle,
+            entries: () {
+              final percents = participants.map((m) {
+                final raw = _percentControllers[m.id]?.text.trim() ?? '';
+                final parsed = parseAmount(raw);
+                return (parsed == null || parsed < 0) ? 0.0 : parsed;
+              }).toList();
+              final shares =
+                  (!percentStatus.hasInvalid && percentStatus.remainingBp == 0)
+                  ? DebtSimplifier.splitByPercentages(
+                      DebtSimplifier.fromKurus(totalKurus),
+                      percents,
+                    )
+                  : [
+                      for (final p in percents)
+                        DebtSimplifier.fromKurus(
+                          (totalKurus * DebtSimplifier.toBasisPoints(p) / 10000)
+                              .round(),
+                        ),
+                    ];
+              return [
+                for (var i = 0; i < participants.length; i++)
+                  (
+                    name: participants[i].displayName,
+                    amount: shares[i],
+                    detail:
+                        '%${percents[i].toStringAsFixed(2).replaceAll('.', ',')}',
+                  ),
+              ];
+            }(),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -463,8 +713,6 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
             participants.length,
           )
         : const <double>[];
-    final customStatus = _computeCustomRemaining(totalKurus, participants);
-    final percentStatus = _computePercentRemaining(participants);
 
     return Scaffold(
       appBar: AppBar(
@@ -667,163 +915,35 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
             const SizedBox(height: 16),
             SegmentedButton<SplitType>(
               segments: const [
-                ButtonSegment(value: SplitType.equal, label: Text('Eşit')),
+                ButtonSegment(
+                  value: SplitType.equal,
+                  label: Text(AppStrings.splitEqual),
+                ),
                 ButtonSegment(
                   value: SplitType.custom,
-                  label: Text('Özel Tutar'),
+                  label: Text(AppStrings.splitCustom),
                 ),
                 ButtonSegment(
                   value: SplitType.percent,
-                  label: Text('Yüzde (%)'),
+                  label: Text(AppStrings.splitPercent),
                 ),
               ],
               selected: {_splitType},
               onSelectionChanged: (selection) {
-                setState(() => _splitType = selection.first);
+                _onSplitTypeChanged(selection.first);
               },
             ),
-            const SizedBox(height: 12),
-            if (_splitType == SplitType.equal && equalShares.isNotEmpty)
-              _SplitPreviewCard(
-                title: 'Kişi Başı Pay Önizlemesi',
-                entries: [
-                  for (var i = 0; i < participants.length; i++)
-                    (
-                      name: participants[i].displayName,
-                      amount: equalShares[i],
-                      detail: null,
-                    ),
-                ],
-              )
-            else if (_splitType == SplitType.custom)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _RemainingBanner(
-                    isBalanced:
-                        totalKurus > 0 &&
-                        !customStatus.hasInvalid &&
-                        customStatus.remainingKurus == 0,
-                    text: customStatus.hasInvalid
-                        ? 'Geçersiz tutar girildi'
-                        : customStatus.remainingKurus == 0 && totalKurus > 0
-                        ? 'Kalan: 0,00 ₺ (Tam eşleşti)'
-                        : customStatus.remainingKurus > 0
-                        ? 'Kalan: ${formatCurrency(DebtSimplifier.fromKurus(customStatus.remainingKurus))}'
-                        : 'Fazla: ${formatCurrency(DebtSimplifier.fromKurus(-customStatus.remainingKurus))}',
-                  ),
-                  const SizedBox(height: 10),
-                  ...participants.map((member) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: TextFormField(
-                        controller: _customControllers[member.id],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: '${member.displayName} tutarı (₺)',
-                          hintText: '0,00',
-                        ),
-                      ),
-                    );
-                  }),
-                  if (participants.isNotEmpty)
-                    _SplitPreviewCard(
-                      title: 'Kişi Başı Pay Önizlemesi',
-                      entries: [
-                        for (final member in participants)
-                          (
-                            name: member.displayName,
-                            amount: () {
-                              final raw =
-                                  _customControllers[member.id]?.text.trim() ??
-                                  '';
-                              final parsed = parseAmount(raw);
-                              if (parsed == null || parsed < 0) return 0.0;
-                              return DebtSimplifier.fromKurus(
-                                DebtSimplifier.toKurus(parsed),
-                              );
-                            }(),
-                            detail: null,
-                          ),
-                      ],
-                    ),
-                ],
-              )
-            else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _RemainingBanner(
-                    isBalanced:
-                        !percentStatus.hasInvalid &&
-                        percentStatus.remainingBp == 0,
-                    text: percentStatus.hasInvalid
-                        ? 'Geçersiz yüzde girildi'
-                        : percentStatus.remainingBp == 0
-                        ? 'Kalan: %0,00 (Tam eşleşti)'
-                        : percentStatus.remainingBp > 0
-                        ? 'Kalan: %${(percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}'
-                        : 'Fazla: %${(-percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}',
-                  ),
-                  const SizedBox(height: 10),
-                  ...participants.map((member) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: TextFormField(
-                        controller: _percentControllers[member.id],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: '${member.displayName} yüzdesi (%)',
-                          hintText: '50',
-                          suffixText: '%',
-                        ),
-                      ),
-                    );
-                  }),
-                  if (totalKurus > 0 && participants.isNotEmpty)
-                    _SplitPreviewCard(
-                      title: 'Kişi Başı Pay Önizlemesi',
-                      entries: () {
-                        final percents = participants.map((m) {
-                          final raw =
-                              _percentControllers[m.id]?.text.trim() ?? '';
-                          final parsed = parseAmount(raw);
-                          return (parsed == null || parsed < 0) ? 0.0 : parsed;
-                        }).toList();
-                        final shares =
-                            (!percentStatus.hasInvalid &&
-                                percentStatus.remainingBp == 0)
-                            ? DebtSimplifier.splitByPercentages(
-                                DebtSimplifier.fromKurus(totalKurus),
-                                percents,
-                              )
-                            : [
-                                for (final p in percents)
-                                  DebtSimplifier.fromKurus(
-                                    (totalKurus *
-                                            DebtSimplifier.toBasisPoints(p) /
-                                            10000)
-                                        .round(),
-                                  ),
-                              ];
-                        return [
-                          for (var i = 0; i < participants.length; i++)
-                            (
-                              name: participants[i].displayName,
-                              amount: shares[i],
-                              detail:
-                                  '%${percents[i].toStringAsFixed(2).replaceAll('.', ',')}',
-                            ),
-                        ];
-                      }(),
-                    ),
-                ],
+            const SizedBox(height: AppSpacing.md),
+            KeyedSubtree(
+              key: ValueKey('split-mode-${_splitType.value}'),
+              child: _buildSplitModeSection(
+                context,
+                participants,
+                equalShares,
+                totalKurus,
               ),
-            const SizedBox(height: 24),
+            ),
+            const SizedBox(height: AppSpacing.xxl),
             FilledButton.icon(
               onPressed: (_isSaving || !_canSave) ? null : _save,
               icon: _isSaving

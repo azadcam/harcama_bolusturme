@@ -36,4 +36,14 @@ abstract final class AppStrings {
   static const String allSettled = 'Tüm hesaplar dengede!';
   static const String remainingDebtLabel = 'Kalan borç';
   static const String lastUsedGroup = 'Son kullanılan';
+
+  // Harcama bölüşüm modları
+  static const String splitEqual = 'Eşit';
+  static const String splitCustom = 'Özel Tutar';
+  static const String splitPercent = 'Yüzde (%)';
+  static const String splitPreviewTitle = 'Kişi Başı Pay Önizlemesi';
+  static const String equalSplitEnterAmountHint =
+      'Kişi başı eşit pay önizlemesi için tutar girin.';
+  static const String equalSplitSelectParticipantHint =
+      'Pay önizlemesi için en az bir katılımcı seçin.';
 }
