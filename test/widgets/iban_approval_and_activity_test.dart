@@ -7,10 +7,15 @@ import 'package:harcama_bolusturme/screens/shared_group_detail_screen.dart';
 import 'package:harcama_bolusturme/screens/shared_stats_screen.dart';
 import 'package:harcama_bolusturme/services/debt_simplifier.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fakes/fake_ortak_repository.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('Yuzde bolusturme %100 dogrulamasi ve kayit calisir', (
     tester,
   ) async {
@@ -63,7 +68,7 @@ void main() {
       '40',
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Kalan yüzde: %20,00'), findsOneWidget);
+    expect(find.textContaining('Kalan: %20,00'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Kaydet'),
@@ -90,7 +95,7 @@ void main() {
       '40',
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Kalan yüzde: %0,00'), findsOneWidget);
+    expect(find.textContaining('Kalan: %0,00'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Kaydet'),

@@ -5,6 +5,7 @@ import '../data/ortak_repository.dart';
 import '../models/expense.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
+import '../services/expense_preferences_service.dart';
 import '../services/formatters.dart';
 import '../services/ocr_service.dart';
 import '../theme/app_theme.dart';
@@ -19,6 +20,8 @@ class SharedAddExpenseScreen extends StatefulWidget {
     this.ocrService,
     this.editingExpense,
     this.existingSplits,
+    this.autofocusAmount = false,
+    this.initialCategory,
   });
 
   final SharedGroup group;
@@ -27,6 +30,8 @@ class SharedAddExpenseScreen extends StatefulWidget {
   final OcrService? ocrService;
   final SharedExpense? editingExpense;
   final List<SharedExpenseSplit>? existingSplits;
+  final bool autofocusAmount;
+  final String? initialCategory;
 
   @override
   State<SharedAddExpenseScreen> createState() => _SharedAddExpenseScreenState();
@@ -40,6 +45,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
   final Map<String, TextEditingController> _percentControllers = {};
 
   late String _selectedCategory;
+  bool _categoryTouchedByUser = false;
   late DateTime _selectedDate;
   String? _payerMemberId;
   late Set<String> _selectedMemberIds;
@@ -90,7 +96,11 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
           ? existingSplits.map((s) => s.memberId).toSet()
           : availableMembers.map((m) => m.id).toSet();
     } else {
-      _selectedCategory = ExpenseCategories.all.first;
+      final preferred = widget.initialCategory;
+      _selectedCategory =
+          (preferred != null && ExpenseCategories.all.contains(preferred))
+          ? preferred
+          : ExpenseCategories.all.first;
       _selectedDate = DateTime.now();
       final currentUid = widget.repository.currentUserId;
       final me = availableMembers
@@ -98,6 +108,9 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
           .firstOrNull;
       _payerMemberId = me?.id ?? availableMembers.firstOrNull?.id;
       _selectedMemberIds = availableMembers.map((m) => m.id).toSet();
+      if (preferred == null) {
+        _loadPreferredCategory();
+      }
     }
 
     final splitByMember = {for (final s in existingSplits) s.memberId: s};
@@ -141,6 +154,14 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
         ..dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _loadPreferredCategory() async {
+    final last = await ExpensePreferencesService.getLastCategory();
+    if (!mounted || _categoryTouchedByUser || last == null) return;
+    if (ExpenseCategories.all.contains(last) && _selectedCategory != last) {
+      setState(() => _selectedCategory = last);
+    }
   }
 
   void _onChanged() => setState(() {});
@@ -404,6 +425,10 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
           receiptImageUrl: receiptUrl,
           splits: splitDrafts,
         );
+        await ExpensePreferencesService.saveLastSelection(
+          groupId: widget.group.id,
+          category: _selectedCategory,
+        );
       }
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -461,6 +486,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                   children: [
                     TextFormField(
                       controller: _amountController,
+                      autofocus: widget.autofocusAmount,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
@@ -552,7 +578,10 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                   return ChoiceChip(
                     label: Text(cat),
                     selected: _selectedCategory == cat,
-                    onSelected: (_) => setState(() => _selectedCategory = cat),
+                    onSelected: (_) => setState(() {
+                      _categoryTouchedByUser = true;
+                      _selectedCategory = cat;
+                    }),
                   );
                 },
               ),
@@ -571,7 +600,13 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                         .map(
                           (m) => DropdownMenuItem(
                             value: m.id,
-                            child: Text(m.displayName),
+                            child: Text(
+                              m.userId != null &&
+                                      m.userId ==
+                                          widget.repository.currentUserId
+                                  ? '${m.displayName} (Ben)'
+                                  : m.displayName,
+                            ),
                           ),
                         )
                         .toList(),
@@ -649,30 +684,16 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
             ),
             const SizedBox(height: 12),
             if (_splitType == SplitType.equal && equalShares.isNotEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < participants.length; i++)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(participants[i].displayName),
-                              Text(
-                                formatCurrency(equalShares[i]),
-                                style: AppTheme.tabularStyle(
-                                  const TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+              _SplitPreviewCard(
+                title: 'Kişi Başı Pay Önizlemesi',
+                entries: [
+                  for (var i = 0; i < participants.length; i++)
+                    (
+                      name: participants[i].displayName,
+                      amount: equalShares[i],
+                      detail: null,
+                    ),
+                ],
               )
             else if (_splitType == SplitType.custom)
               Column(
@@ -686,10 +707,10 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                     text: customStatus.hasInvalid
                         ? 'Geçersiz tutar girildi'
                         : customStatus.remainingKurus == 0 && totalKurus > 0
-                        ? 'Kalan tutar: 0,00 ₺ (Tam eşleşti)'
+                        ? 'Kalan: 0,00 ₺ (Tam eşleşti)'
                         : customStatus.remainingKurus > 0
-                        ? 'Kalan tutar: ${formatCurrency(DebtSimplifier.fromKurus(customStatus.remainingKurus))}'
-                        : 'Fazla tutar: ${formatCurrency(DebtSimplifier.fromKurus(-customStatus.remainingKurus))}',
+                        ? 'Kalan: ${formatCurrency(DebtSimplifier.fromKurus(customStatus.remainingKurus))}'
+                        : 'Fazla: ${formatCurrency(DebtSimplifier.fromKurus(-customStatus.remainingKurus))}',
                   ),
                   const SizedBox(height: 10),
                   ...participants.map((member) {
@@ -707,6 +728,27 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                       ),
                     );
                   }),
+                  if (participants.isNotEmpty)
+                    _SplitPreviewCard(
+                      title: 'Kişi Başı Pay Önizlemesi',
+                      entries: [
+                        for (final member in participants)
+                          (
+                            name: member.displayName,
+                            amount: () {
+                              final raw =
+                                  _customControllers[member.id]?.text.trim() ??
+                                  '';
+                              final parsed = parseAmount(raw);
+                              if (parsed == null || parsed < 0) return 0.0;
+                              return DebtSimplifier.fromKurus(
+                                DebtSimplifier.toKurus(parsed),
+                              );
+                            }(),
+                            detail: null,
+                          ),
+                      ],
+                    ),
                 ],
               )
             else
@@ -720,10 +762,10 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                     text: percentStatus.hasInvalid
                         ? 'Geçersiz yüzde girildi'
                         : percentStatus.remainingBp == 0
-                        ? 'Kalan yüzde: %0,00 (Tam eşleşti)'
+                        ? 'Kalan: %0,00 (Tam eşleşti)'
                         : percentStatus.remainingBp > 0
-                        ? 'Kalan yüzde: %${(percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}'
-                        : 'Fazla yüzde: %${(-percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}',
+                        ? 'Kalan: %${(percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}'
+                        : 'Fazla: %${(-percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}',
                   ),
                   const SizedBox(height: 10),
                   ...participants.map((member) {
@@ -742,6 +784,43 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                       ),
                     );
                   }),
+                  if (totalKurus > 0 && participants.isNotEmpty)
+                    _SplitPreviewCard(
+                      title: 'Kişi Başı Pay Önizlemesi',
+                      entries: () {
+                        final percents = participants.map((m) {
+                          final raw =
+                              _percentControllers[m.id]?.text.trim() ?? '';
+                          final parsed = parseAmount(raw);
+                          return (parsed == null || parsed < 0) ? 0.0 : parsed;
+                        }).toList();
+                        final shares =
+                            (!percentStatus.hasInvalid &&
+                                percentStatus.remainingBp == 0)
+                            ? DebtSimplifier.splitByPercentages(
+                                DebtSimplifier.fromKurus(totalKurus),
+                                percents,
+                              )
+                            : [
+                                for (final p in percents)
+                                  DebtSimplifier.fromKurus(
+                                    (totalKurus *
+                                            DebtSimplifier.toBasisPoints(p) /
+                                            10000)
+                                        .round(),
+                                  ),
+                              ];
+                        return [
+                          for (var i = 0; i < participants.length; i++)
+                            (
+                              name: participants[i].displayName,
+                              amount: shares[i],
+                              detail:
+                                  '%${percents[i].toStringAsFixed(2).replaceAll('.', ',')}',
+                            ),
+                        ];
+                      }(),
+                    ),
                 ],
               ),
             const SizedBox(height: 24),
@@ -756,6 +835,56 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                   : const Icon(Icons.check_rounded),
               label: Text(_isEditing ? 'Güncelle' : 'Kaydet'),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SplitPreviewCard extends StatelessWidget {
+  const _SplitPreviewCard({required this.title, required this.entries});
+
+  final String title;
+  final List<({String name, double amount, String? detail})> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md + 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: AppTypography.sectionTitle(context)),
+            const SizedBox(height: AppSpacing.sm),
+            for (final entry in entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.detail == null
+                            ? entry.name
+                            : '${entry.name} (${entry.detail})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      formatCurrency(entry.amount),
+                      style: AppTypography.tabular(
+                        theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

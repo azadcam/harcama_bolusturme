@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/shared_group.dart';
+import '../services/expense_preferences_service.dart';
 import '../services/theme_controller.dart';
 import 'activity_feed_screen.dart';
 import 'friends_screen.dart';
@@ -45,9 +47,22 @@ class _HomeShellState extends State<HomeShell> {
         return;
       }
 
+      final lastGroupId = await ExpensePreferencesService.getLastGroupId();
+      final lastCategory = await ExpensePreferencesService.getLastCategory();
+      if (!mounted) return;
+
+      final orderedGroups = List<SharedGroupDetailData>.from(groups);
+      if (lastGroupId != null) {
+        orderedGroups.sort((a, b) {
+          final aLast = a.group.id == lastGroupId ? 0 : 1;
+          final bLast = b.group.id == lastGroupId ? 0 : 1;
+          return aLast.compareTo(bLast);
+        });
+      }
+
       SharedGroupDetailData? chosen;
-      if (groups.length == 1) {
-        chosen = groups.first;
+      if (orderedGroups.length == 1) {
+        chosen = orderedGroups.first;
       } else {
         chosen = await showModalBottomSheet<SharedGroupDetailData>(
           context: context,
@@ -65,14 +80,21 @@ class _HomeShellState extends State<HomeShell> {
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                 ),
-                ...groups.map(
-                  (g) => ListTile(
-                    leading: const Icon(Icons.groups_rounded),
+                ...orderedGroups.map((g) {
+                  final isLast = g.group.id == lastGroupId;
+                  return ListTile(
+                    leading: Icon(
+                      isLast ? Icons.history_rounded : Icons.groups_rounded,
+                    ),
                     title: Text(g.group.name),
-                    subtitle: Text('${g.members.length} üye'),
+                    subtitle: Text(
+                      isLast
+                          ? '${AppStrings.lastUsedGroup} • ${g.members.where((m) => m.isActive).length} üye'
+                          : '${g.members.where((m) => m.isActive).length} üye',
+                    ),
                     onTap: () => Navigator.of(sheetContext).pop(g),
-                  ),
-                ),
+                  );
+                }),
                 const SizedBox(height: 8),
               ],
             ),
@@ -87,6 +109,8 @@ class _HomeShellState extends State<HomeShell> {
             group: chosen!.group,
             members: chosen.members,
             repository: widget.repository,
+            autofocusAmount: true,
+            initialCategory: lastCategory,
           ),
         ),
       );

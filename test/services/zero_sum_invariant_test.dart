@@ -4,10 +4,15 @@ import 'package:harcama_bolusturme/models/shared_group.dart';
 import 'package:harcama_bolusturme/screens/shared_add_expense_screen.dart';
 import 'package:harcama_bolusturme/services/debt_simplifier.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fakes/fake_ortak_repository.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('Sifir toplam degismezi [D3]', () {
     test(
       'DebtSimplifier bakiyelerinin kurus toplami her senaryoda tam 0 olur',
@@ -227,7 +232,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('Kalan tutar: 0,01 ₺'), findsOneWidget);
+        expect(find.textContaining('Kalan: 0,01 ₺'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Kaydet'),
           200,
@@ -249,7 +254,7 @@ void main() {
           '40',
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('Kalan tutar: 0,00 ₺'), findsOneWidget);
+        expect(find.textContaining('Kalan: 0,00 ₺'), findsOneWidget);
 
         await tester.scrollUntilVisible(
           find.text('Kaydet'),
