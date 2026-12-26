@@ -43,15 +43,25 @@ void main() {
       expect(darkColors, isNotNull);
       expect(lightColors!.positive, isNot(darkColors!.positive));
       expect(lightColors.negative, isNot(darkColors.negative));
+      expect(lightColors.neutral, const Color(0xFF475569));
+      expect(darkColors.neutral, const Color(0xFF94A3B8));
       expect(lightColors.pending, isNot(darkColors.pending));
+      expect(lightColors.pending, isNot(AppTheme.gold));
+      expect(darkColors.pending, isNot(AppTheme.gold));
+      expect(darkColors.chartPalette, isNot(contains(AppTheme.gold)));
       expect(lightColors.surfaceCard, isNot(darkColors.surfaceCard));
       expect(lightColors.chartPalette.length, greaterThanOrEqualTo(6));
       expect(darkColors.chartPalette.length, greaterThanOrEqualTo(6));
 
-      final copied = lightColors.copyWith(pending: darkColors.pending);
+      final copied = lightColors.copyWith(
+        pending: darkColors.pending,
+        neutral: darkColors.neutral,
+      );
       expect(copied.pending, darkColors.pending);
+      expect(copied.neutral, darkColors.neutral);
       final lerped = lightColors.lerp(darkColors, 1.0);
       expect(lerped.positive, darkColors.positive);
+      expect(lerped.neutral, darkColors.neutral);
 
       // Spacing & Radii ölçeği doğrulaması
       expect(AppSpacing.xs, 4);
@@ -60,6 +70,7 @@ void main() {
       expect(AppRadii.card, 16);
       expect(AppRadii.button, 12);
       expect(AppRadii.chip, 10);
+      expect(AppRadii.pill, 999);
     });
 
     testWidgets(

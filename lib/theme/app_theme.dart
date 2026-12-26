@@ -7,6 +7,7 @@ export 'app_tokens.dart';
 abstract final class AppTheme {
   static const Color emerald = Color(0xFF0F766E);
   static const Color emeraldLight = Color(0xFF2DD4BF);
+  static const Color gold = Color(0xFFFBBF24);
   static const Color lightBackground = Color(0xFFF7F8FA);
   static const Color lightCard = Color(0xFFFFFFFF);
   static const Color lightBorder = Color(0xFFE5E7EB);
@@ -19,10 +20,20 @@ abstract final class AppTheme {
   static const Color positiveDark = Color(0xFF4ADE80);
   static const Color negative = Color(0xFFDC2626);
   static const Color negativeDark = Color(0xFFF87171);
+  static const Color neutral = Color(0xFF475569);
+  static const Color neutralDark = Color(0xFF94A3B8);
 
   static Color positiveFor(BuildContext context) => context.appColors.positive;
 
   static Color negativeFor(BuildContext context) => context.appColors.negative;
+
+  static Color neutralFor(BuildContext context) => context.appColors.neutral;
+
+  static Color balanceColorFor(BuildContext context, int amountKurus) {
+    if (amountKurus > 0) return positiveFor(context);
+    if (amountKurus < 0) return negativeFor(context);
+    return neutralFor(context);
+  }
 
   static Color pendingFor(BuildContext context) => context.appColors.pending;
 
@@ -96,6 +107,7 @@ abstract final class AppTheme {
         ),
       ),
       dividerTheme: const DividerThemeData(color: lightBorder, thickness: 1),
+      chipTheme: const ChipThemeData(shape: StadiumBorder()),
     );
   }
 
@@ -167,6 +179,7 @@ abstract final class AppTheme {
         ),
       ),
       dividerTheme: const DividerThemeData(color: darkBorder, thickness: 1),
+      chipTheme: const ChipThemeData(shape: StadiumBorder()),
     );
   }
 }

@@ -248,7 +248,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                             formatCurrency(req.amount),
                             style: AppTypography.amountSmall(
                               context,
-                              color: theme.colorScheme.primary,
+                              color: AppTheme.neutralFor(context),
                             ),
                           ),
                         ],
@@ -318,11 +318,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                     final balKurus =
                         summary.netBalancesKurusByMemberId[m.id] ?? 0;
                     final bal = DebtSimplifier.fromKurus(balKurus);
-                    final color = balKurus > 0
-                        ? AppTheme.positiveFor(context)
-                        : balKurus < 0
-                        ? AppTheme.negativeFor(context)
-                        : theme.colorScheme.onSurfaceVariant;
+                    final color = AppTheme.balanceColorFor(context, balKurus);
                     final badge = balKurus > 0
                         ? OrtakStatusBadge.receivable(compact: true)
                         : balKurus < 0
@@ -408,7 +404,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                   Icon(
                     Icons.check_circle_outline_rounded,
                     size: 44,
-                    color: AppTheme.positiveFor(context),
+                    color: AppTheme.neutralFor(context),
                   ),
                   const SizedBox(height: 8),
                   const Text(
@@ -450,7 +446,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                             formatCurrency(transfer.amount),
                             style: AppTypography.amountSmall(
                               context,
-                              color: theme.colorScheme.primary,
+                              color: AppTheme.neutralFor(context),
                             ),
                           ),
                         ],
@@ -632,7 +628,7 @@ class _IbanPaymentSheetState extends State<_IbanPaymentSheet> {
                         style: AppTheme.tabularStyle(
                           TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.primary,
+                            color: AppTheme.neutralFor(context),
                           ),
                         ),
                       ),
@@ -651,7 +647,7 @@ class _IbanPaymentSheetState extends State<_IbanPaymentSheet> {
                             fontWeight: FontWeight.bold,
                             color: remainingKurus > 0
                                 ? AppTheme.negativeFor(context)
-                                : AppTheme.positiveFor(context),
+                                : AppTheme.neutralFor(context),
                           ),
                         ),
                       ),

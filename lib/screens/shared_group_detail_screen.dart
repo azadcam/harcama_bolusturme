@@ -17,6 +17,7 @@ import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
 import '../widgets/receipt_image_viewer.dart';
 import '../widgets/shared_settlement_view.dart';
+import '../widgets/status_badge.dart';
 import 'recurring_expenses_screen.dart';
 import 'shared_add_expense_screen.dart';
 import 'shared_stats_screen.dart';
@@ -192,33 +193,15 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                     style: AppTheme.tabularStyle(
                       Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
-                        color: Theme.of(sheetContext).colorScheme.primary,
+                        color: AppTheme.neutralFor(sheetContext),
                       ),
                     ),
                   ),
                 ],
               ),
               if (data.isExpenseEdited(expense)) ...[
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(sheetContext).colorScheme.primary
-                        .withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Düzenlendi',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(sheetContext).colorScheme.primary,
-                    ),
-                  ),
-                ),
+                const SizedBox(height: AppSpacing.sm),
+                OrtakStatusBadge.edited(compact: true),
               ],
               const SizedBox(height: 10),
               Text('Kategori: ${expense.category}'),
@@ -244,7 +227,10 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                         Text(
                           formatCurrency(s.shareAmount),
                           style: AppTheme.tabularStyle(
-                            const TextStyle(fontWeight: FontWeight.w600),
+                            TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.neutralFor(sheetContext),
+                            ),
                           ),
                         ),
                       ],
@@ -913,25 +899,8 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                   ),
                 ),
                 if (data.isExpenseEdited(expense)) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      'Düzenlendi',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  OrtakStatusBadge.edited(compact: true),
                 ],
               ],
             ),
@@ -943,7 +912,7 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                   fontWeight: FontWeight.bold,
                   color: expense.isSettlement
                       ? AppTheme.positiveFor(context)
-                      : colorScheme.primary,
+                      : AppTheme.neutralFor(context),
                 ),
               ),
             ),

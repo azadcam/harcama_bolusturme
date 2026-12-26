@@ -87,6 +87,20 @@ class OrtakStatusBadge extends StatelessWidget {
     compact: compact,
   );
 
+  factory OrtakStatusBadge.edited({
+    Key? key,
+    String label = AppStrings.editedLabel,
+    String? semanticLabel,
+    bool compact = true,
+  }) => OrtakStatusBadge(
+    key: key,
+    icon: Icons.edit_outlined,
+    label: label,
+    tone: OrtakBadgeTone.neutral,
+    semanticLabel: semanticLabel ?? 'Durum: $label',
+    compact: compact,
+  );
+
   final IconData icon;
   final String label;
   final OrtakBadgeTone tone;
@@ -100,7 +114,7 @@ class OrtakStatusBadge extends StatelessWidget {
       OrtakBadgeTone.positive => appColors.positive,
       OrtakBadgeTone.negative => appColors.negative,
       OrtakBadgeTone.pending => appColors.pending,
-      OrtakBadgeTone.neutral => appColors.mutedText,
+      OrtakBadgeTone.neutral => appColors.neutral,
     };
 
     return Semantics(
@@ -109,12 +123,12 @@ class OrtakStatusBadge extends StatelessWidget {
       child: ExcludeSemantics(
         child: Container(
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? AppSpacing.sm : AppSpacing.sm + 2,
-            vertical: compact ? 2 : AppSpacing.xs,
+            horizontal: compact ? AppSpacing.sm : AppSpacing.md,
+            vertical: AppSpacing.xs,
           ),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
-            borderRadius: AppRadii.chipBorder,
+            borderRadius: AppRadii.pillBorder,
             border: Border.all(color: color.withValues(alpha: 0.35)),
           ),
           child: Row(

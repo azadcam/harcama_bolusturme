@@ -74,7 +74,7 @@ class SharedStatsScreen extends StatelessWidget {
                         style: AppTheme.tabularStyle(
                           theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.primary,
+                            color: AppTheme.neutralFor(context),
                           ),
                         ),
                       ),
@@ -102,6 +102,7 @@ class SharedStatsScreen extends StatelessWidget {
                         style: AppTheme.tabularStyle(
                           theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
+                            color: AppTheme.neutralFor(context),
                           ),
                         ),
                       ),

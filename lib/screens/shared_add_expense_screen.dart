@@ -1049,6 +1049,7 @@ class _SplitPreviewCard extends StatelessWidget {
                       style: AppTypography.tabular(
                         theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
+                          color: AppTheme.neutralFor(context),
                         ),
                       ),
                     ),
