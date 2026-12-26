@@ -8,8 +8,10 @@ import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/expense_preferences_service.dart';
 import '../services/formatters.dart';
+import '../services/member_display_helper.dart';
 import '../services/ocr_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/fintech_widgets.dart';
 import '../widgets/receipt_image_viewer.dart';
 
 class SharedAddExpenseScreen extends StatefulWidget {
@@ -352,6 +354,10 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     }
 
     final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    final memberLabels = MemberDisplayHelper.buildLabels(
+      members: _selectableMembers,
+      currentUserId: widget.repository.currentUserId,
+    );
     final splitDrafts = <ExpenseSplitDraft>[];
     switch (_splitType) {
       case SplitType.equal:
@@ -373,7 +379,8 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
           final raw = _customControllers[member.id]?.text.trim() ?? '';
           final share = raw.isEmpty ? 0.0 : parseAmount(raw);
           if (share == null || share < 0) {
-            final msg = '${member.displayName} için geçerli bir tutar girin.';
+            final label = memberLabels[member.id] ?? member.displayName;
+            final msg = '$label için geçerli bir tutar girin.';
             setState(() => _splitModeError = msg);
             _showError(msg);
             return;
@@ -401,7 +408,8 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
           final raw = _percentControllers[member.id]?.text.trim() ?? '';
           final pct = raw.isEmpty ? 0.0 : parseAmount(raw);
           if (pct == null || pct < 0) {
-            final msg = '${member.displayName} için geçerli bir yüzde girin.';
+            final label = memberLabels[member.id] ?? member.displayName;
+            final msg = '$label için geçerli bir yüzde girin.';
             setState(() => _splitModeError = msg);
             _showError(msg);
             return;
@@ -498,22 +506,26 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     List<SharedGroupMember> participants,
     List<double> equalShares,
     int totalKurus,
+    Map<String, String> memberLabels,
   ) {
     return switch (_splitType) {
       SplitType.equal => _buildEqualSplitSection(
         context,
         participants,
         equalShares,
+        memberLabels,
       ),
       SplitType.custom => _buildCustomSplitSection(
         context,
         participants,
         totalKurus,
+        memberLabels,
       ),
       SplitType.percent => _buildPercentSplitSection(
         context,
         participants,
         totalKurus,
+        memberLabels,
       ),
     };
   }
@@ -522,6 +534,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     BuildContext context,
     List<SharedGroupMember> participants,
     List<double> equalShares,
+    Map<String, String> memberLabels,
   ) {
     if (equalShares.isNotEmpty) {
       return _SplitPreviewCard(
@@ -529,7 +542,9 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
         entries: [
           for (var i = 0; i < participants.length; i++)
             (
-              name: participants[i].displayName,
+              name:
+                  memberLabels[participants[i].id] ??
+                  participants[i].displayName,
               amount: equalShares[i],
               detail: null,
             ),
@@ -565,6 +580,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     BuildContext context,
     List<SharedGroupMember> participants,
     int totalKurus,
+    Map<String, String> memberLabels,
   ) {
     final customStatus = _computeCustomRemaining(totalKurus, participants);
     return Column(
@@ -587,6 +603,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
         ...participants.map((member) {
+          final label = memberLabels[member.id] ?? member.displayName;
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: TextFormField(
@@ -595,7 +612,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                 decimal: true,
               ),
               decoration: InputDecoration(
-                labelText: '${member.displayName} tutarı (₺)',
+                labelText: '$label tutarı (₺)',
                 hintText: '0,00',
               ),
             ),
@@ -607,7 +624,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
             entries: [
               for (final member in participants)
                 (
-                  name: member.displayName,
+                  name: memberLabels[member.id] ?? member.displayName,
                   amount: () {
                     final raw =
                         _customControllers[member.id]?.text.trim() ?? '';
@@ -629,6 +646,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     BuildContext context,
     List<SharedGroupMember> participants,
     int totalKurus,
+    Map<String, String> memberLabels,
   ) {
     final percentStatus = _computePercentRemaining(participants);
     return Column(
@@ -649,6 +667,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
         ...participants.map((member) {
+          final label = memberLabels[member.id] ?? member.displayName;
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: TextFormField(
@@ -657,7 +676,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                 decimal: true,
               ),
               decoration: InputDecoration(
-                labelText: '${member.displayName} yüzdesi (%)',
+                labelText: '$label yüzdesi (%)',
                 hintText: '50',
                 suffixText: '%',
               ),
@@ -689,7 +708,9 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
               return [
                 for (var i = 0; i < participants.length; i++)
                   (
-                    name: participants[i].displayName,
+                    name:
+                        memberLabels[participants[i].id] ??
+                        participants[i].displayName,
                     amount: shares[i],
                     detail:
                         '%${percents[i].toStringAsFixed(2).replaceAll('.', ',')}',
@@ -706,6 +727,15 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     final theme = Theme.of(context);
     final totalAmount = parseAmount(_amountController.text) ?? 0;
     final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    final selectableMembers = _selectableMembers;
+    final memberLabels = MemberDisplayHelper.buildLabels(
+      members: selectableMembers,
+      currentUserId: widget.repository.currentUserId,
+    );
+    final colorIndices = MemberDisplayHelper.assignColorIndices(
+      members: selectableMembers,
+      paletteLength: context.appColors.avatarPalette.length,
+    );
     final participants = _selectedMembers;
     final equalShares = totalKurus > 0 && participants.isNotEmpty
         ? DebtSimplifier.splitEqually(
@@ -840,20 +870,32 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     initialValue: _payerMemberId,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Ödeyen',
                       prefixIcon: Icon(Icons.person_outline_rounded),
                     ),
-                    items: _selectableMembers
+                    items: selectableMembers
                         .map(
                           (m) => DropdownMenuItem(
                             value: m.id,
-                            child: Text(
-                              m.userId != null &&
-                                      m.userId ==
-                                          widget.repository.currentUserId
-                                  ? '${m.displayName} (Ben)'
-                                  : m.displayName,
+                            child: Row(
+                              children: [
+                                MemberAvatar(
+                                  key: ValueKey('payer-avatar-${m.id}'),
+                                  name: m.displayName,
+                                  colorIndex: colorIndices[m.id] ?? 0,
+                                  radius: 10,
+                                  fontSize: 9,
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    memberLabels[m.id] ?? m.displayName,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         )
@@ -895,10 +937,17 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: _selectableMembers.map((member) {
+              children: selectableMembers.map((member) {
                 final isSelected = _selectedMemberIds.contains(member.id);
                 return FilterChip(
-                  label: Text(member.displayName),
+                  avatar: MemberAvatar(
+                    key: ValueKey('participant-avatar-${member.id}'),
+                    name: member.displayName,
+                    colorIndex: colorIndices[member.id] ?? 0,
+                    radius: 11,
+                    fontSize: 9,
+                  ),
+                  label: Text(memberLabels[member.id] ?? member.displayName),
                   selected: isSelected,
                   onSelected: (selected) {
                     setState(() {
@@ -941,6 +990,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                 participants,
                 equalShares,
                 totalKurus,
+                memberLabels,
               ),
             ),
             const SizedBox(height: AppSpacing.xxl),

@@ -73,7 +73,10 @@ void main() {
         await tester.fling(listScrollable, const Offset(0, 450), 1000);
         await tester.pumpAndSettle();
         for (final member in detail.members) {
-          await tester.tap(find.widgetWithText(FilterChip, member.displayName));
+          final label = member.userId == repo.currentUserId
+              ? '${member.displayName} (Ben)'
+              : member.displayName;
+          await tester.tap(find.widgetWithText(FilterChip, label));
           await tester.pumpAndSettle();
         }
         await tester.fling(listScrollable, const Offset(0, -450), 1000);
@@ -130,7 +133,7 @@ void main() {
         await tester.pumpAndSettle();
         final percentField = find.widgetWithText(
           TextFormField,
-          'Ali Yılmaz yüzdesi (%)',
+          'Ali Yılmaz (Ben) yüzdesi (%)',
         );
         await tester.scrollUntilVisible(
           percentField,
@@ -191,7 +194,7 @@ void main() {
         await tester.pumpAndSettle();
         final customField = find.widgetWithText(
           TextFormField,
-          'Ali Yılmaz tutarı (₺)',
+          'Ali Yılmaz (Ben) tutarı (₺)',
         );
         await tester.scrollUntilVisible(
           customField,

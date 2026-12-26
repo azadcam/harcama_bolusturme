@@ -46,4 +46,9 @@ abstract final class AppStrings {
       'Kişi başı eşit pay önizlemesi için tutar girin.';
   static const String equalSplitSelectParticipantHint =
       'Pay önizlemesi için en az bir katılımcı seçin.';
+
+  // Üye rol ve durum etiketleri
+  static const String selfTag = '(Ben)';
+  static const String guestTag = '(misafir)';
+  static const String leftTag = '(Ayrıldı)';
 }

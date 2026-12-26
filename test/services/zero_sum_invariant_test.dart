@@ -223,7 +223,7 @@ void main() {
           scrollable: listScrollable,
         );
         await tester.enterText(
-          find.widgetWithText(TextFormField, 'Ali Yılmaz tutarı (₺)'),
+          find.widgetWithText(TextFormField, 'Ali Yılmaz (Ben) tutarı (₺)'),
           '60',
         );
         await tester.enterText(

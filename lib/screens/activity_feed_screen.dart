@@ -7,6 +7,7 @@ import '../models/activity_log.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
+import '../services/member_display_helper.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
@@ -64,6 +65,11 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       if (uid != null) {
         for (final detail in groups) {
           final memberMap = {for (final m in detail.members) m.id: m};
+          final memberLabels = MemberDisplayHelper.buildLabels(
+            members: detail.members,
+            currentUserId: uid,
+            profiles: detail.memberProfiles,
+          );
           final summary = DebtSimplifier.simplify(
             members: detail.members,
             expenses: detail.expenses,
@@ -87,7 +93,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
               pending.add(
                 _PendingApprovalItem(
                   groupName: detail.group.name,
-                  fromName: memberMap[req.fromMemberId]?.displayName ?? 'Üye',
+                  fromName: memberLabels[req.fromMemberId] ?? 'Üye',
                   request: req,
                   isPartial: isPartial,
                   remainingAfterKurus: openDebtKurus - reqKurus,
