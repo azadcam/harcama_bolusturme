@@ -280,7 +280,7 @@ class FakeOrtakRepository implements OrtakRepository {
     final uid = _currentUserId;
     if (uid == null) return const [];
     final myGroupIds = members
-        .where((m) => m.userId == uid)
+        .where((m) => m.userId == uid && m.isActive)
         .map((m) => m.groupId)
         .toSet();
     final list = groups
@@ -385,7 +385,10 @@ class FakeOrtakRepository implements OrtakRepository {
       throw const OrtakException('Bu davet koduna sahip bir grup bulunamadı.');
     }
     final uid = _currentUserId!;
-    if (!members.any((m) => m.groupId == group.id && m.userId == uid)) {
+    final existingIdx = members.indexWhere(
+      (m) => m.groupId == group.id && m.userId == uid,
+    );
+    if (existingIdx < 0) {
       final me = profiles[uid]!;
       members.add(
         SharedGroupMember(
@@ -396,6 +399,9 @@ class FakeOrtakRepository implements OrtakRepository {
           joinedAt: DateTime.now(),
         ),
       );
+      _notifyGroup(group.id);
+    } else if (members[existingIdx].hasLeft) {
+      members[existingIdx] = members[existingIdx].copyWith(clearLeftAt: true);
       _notifyGroup(group.id);
     }
     return group;
@@ -436,7 +442,69 @@ class FakeOrtakRepository implements OrtakRepository {
     required String groupId,
     required String memberId,
   }) async {
-    members.removeWhere((m) => m.groupId == groupId && m.id == memberId);
+    final index = members.indexWhere(
+      (m) => m.groupId == groupId && m.id == memberId,
+    );
+    if (index < 0) {
+      throw const OrtakException('Üye bu grupta bulunamadı.');
+    }
+    final target = members[index];
+    if (target.hasLeft) {
+      throw const OrtakException('Bu üye zaten gruptan ayrılmış.');
+    }
+
+    final hasPending = settlementRequests.any(
+      (r) =>
+          r.groupId == groupId &&
+          r.isPending &&
+          (r.fromMemberId == memberId || r.toMemberId == memberId),
+    );
+    if (hasPending) {
+      throw const OrtakException(
+        'Bu üyenin bekleyen ödeme talebi bulunduğu için gruptan ayrılamaz.',
+      );
+    }
+
+    final groupMembers = members.where((m) => m.groupId == groupId).toList();
+    final groupExpenses = expenses.where((e) => e.groupId == groupId).toList();
+    final expenseIds = groupExpenses.map((e) => e.id).toSet();
+    final groupSplits = splits
+        .where((s) => expenseIds.contains(s.expenseId))
+        .toList();
+    final summary = DebtSimplifier.simplifyShared(
+      members: groupMembers,
+      expenses: groupExpenses,
+      splits: groupSplits,
+    );
+    final netKurus = summary.netBalancesKurusByMemberId[memberId] ?? 0;
+    if (netKurus > 0) {
+      final amt = DebtSimplifier.fromKurus(netKurus).toStringAsFixed(2);
+      throw OrtakException(
+        'Bu üyenin grupta $amt TL alacağı olduğu için çıkarılamaz. '
+        'Önce hesaplaşmayı tamamlayın.',
+      );
+    }
+    if (netKurus < 0) {
+      final amt = DebtSimplifier.fromKurus(-netKurus).toStringAsFixed(2);
+      throw OrtakException(
+        'Bu üyenin grupta $amt TL borcu olduğu için çıkarılamaz. '
+        'Önce hesaplaşmayı tamamlayın.',
+      );
+    }
+
+    members[index] = target.copyWith(leftAt: DateTime.now());
+    final me = _currentUserId == null ? null : profiles[_currentUserId!];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'member_left',
+        description: '${target.displayName} gruptan ayrıldı.',
+        createdAt: DateTime.now(),
+      ),
+    );
     _notifyGroup(groupId);
   }
 

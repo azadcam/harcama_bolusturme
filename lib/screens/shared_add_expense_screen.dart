@@ -45,6 +45,9 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
   bool _isSaving = false;
   late final OcrService _ocrService;
 
+  List<SharedGroupMember> get _activeMembers =>
+      widget.members.where((m) => m.isActive).toList();
+
   @override
   void initState() {
     super.initState();
@@ -52,11 +55,12 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     _selectedCategory = ExpenseCategories.all.first;
     _selectedDate = DateTime.now();
 
+    final activeMembers = _activeMembers;
     final currentUid = widget.repository.currentUserId;
-    final me = widget.members.where((m) => m.userId == currentUid).firstOrNull;
-    _payerMemberId = me?.id ?? widget.members.firstOrNull?.id;
-    _selectedMemberIds = widget.members.map((m) => m.id).toSet();
-    for (final member in widget.members) {
+    final me = activeMembers.where((m) => m.userId == currentUid).firstOrNull;
+    _payerMemberId = me?.id ?? activeMembers.firstOrNull?.id;
+    _selectedMemberIds = activeMembers.map((m) => m.id).toSet();
+    for (final member in activeMembers) {
       final customController = TextEditingController()..addListener(_onChanged);
       final percentController = TextEditingController()
         ..addListener(_onChanged);
@@ -87,7 +91,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
   void _onChanged() => setState(() {});
 
   List<SharedGroupMember> get _selectedMembers =>
-      widget.members.where((m) => _selectedMemberIds.contains(m.id)).toList();
+      _activeMembers.where((m) => _selectedMemberIds.contains(m.id)).toList();
 
   ({int remainingKurus, bool hasInvalid}) _computeCustomRemaining(
     int totalKurus,
@@ -485,7 +489,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                       labelText: 'Ödeyen',
                       prefixIcon: Icon(Icons.person_outline_rounded),
                     ),
-                    items: widget.members
+                    items: _activeMembers
                         .map(
                           (m) => DropdownMenuItem(
                             value: m.id,
@@ -530,7 +534,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: widget.members.map((member) {
+              children: _activeMembers.map((member) {
                 final isSelected = _selectedMemberIds.contains(member.id);
                 return FilterChip(
                   label: Text(member.displayName),

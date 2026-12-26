@@ -426,7 +426,12 @@ class _GroupCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   MemberAvatarStack(
-                    names: data.members.map((m) => m.displayName).toList(),
+                    names:
+                        (data.members.where((m) => m.isActive).isNotEmpty
+                                ? data.members.where((m) => m.isActive)
+                                : data.members)
+                            .map((m) => m.displayName)
+                            .toList(),
                   ),
                   Text(
                     'Toplam: ${formatCurrency(totalExpense)}',

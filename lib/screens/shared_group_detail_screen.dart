@@ -74,7 +74,7 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
 
   Future<void> _openAddExpense() async {
     final data = _data;
-    if (data == null || data.members.isEmpty) return;
+    if (data == null || data.members.where((m) => m.isActive).isEmpty) return;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => SharedAddExpenseScreen(
@@ -522,8 +522,33 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
     setState(() => _members = updated.members);
   }
 
+  Future<void> _removeMember(SharedGroupMember member) async {
+    try {
+      await widget.repository.removeGroupMember(
+        groupId: widget.groupId,
+        memberId: member.id,
+      );
+      final updated = await widget.repository.getGroupDetail(widget.groupId);
+      await widget.onChanged();
+      if (!mounted) return;
+      setState(() => _members = updated.members);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${member.displayName} gruptan ayrıldı.')),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final activeCount = _members.where((m) => m.isActive).length;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -535,7 +560,7 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Grup Üyeleri (${_members.length})',
+            'Grup Üyeleri ($activeCount aktif)',
             style: Theme.of(context).textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.bold),
           ),
@@ -564,10 +589,32 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
               itemCount: _members.length,
               itemBuilder: (context, index) {
                 final m = _members[index];
+                final subtitleParts = <String>[
+                  if (m.isGuest) 'Misafir üye',
+                  if (m.hasLeft) 'Ayrıldı',
+                ];
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(m.displayName),
-                  subtitle: m.isGuest ? const Text('Misafir üye') : null,
+                  title: Text(
+                    m.displayName,
+                    style: m.hasLeft
+                        ? TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          )
+                        : null,
+                  ),
+                  subtitle: subtitleParts.isEmpty
+                      ? null
+                      : Text(subtitleParts.join(' • ')),
+                  trailing: m.isActive
+                      ? IconButton(
+                          tooltip: 'Üyeyi çıkar',
+                          icon: const Icon(Icons.person_remove_outlined),
+                          onPressed: () => _removeMember(m),
+                        )
+                      : null,
                 );
               },
             ),
