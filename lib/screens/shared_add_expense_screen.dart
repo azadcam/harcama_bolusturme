@@ -57,8 +57,11 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     _payerMemberId = me?.id ?? widget.members.firstOrNull?.id;
     _selectedMemberIds = widget.members.map((m) => m.id).toSet();
     for (final member in widget.members) {
-      _customControllers[member.id] = TextEditingController();
-      _percentControllers[member.id] = TextEditingController();
+      final customController = TextEditingController()..addListener(_onChanged);
+      final percentController = TextEditingController()
+        ..addListener(_onChanged);
+      _customControllers[member.id] = customController;
+      _percentControllers[member.id] = percentController;
     }
     _amountController.addListener(_onChanged);
   }
@@ -69,10 +72,14 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     _titleController.dispose();
     _amountController.dispose();
     for (final controller in _customControllers.values) {
-      controller.dispose();
+      controller
+        ..removeListener(_onChanged)
+        ..dispose();
     }
     for (final controller in _percentControllers.values) {
-      controller.dispose();
+      controller
+        ..removeListener(_onChanged)
+        ..dispose();
     }
     super.dispose();
   }
@@ -81,6 +88,63 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
 
   List<SharedGroupMember> get _selectedMembers =>
       widget.members.where((m) => _selectedMemberIds.contains(m.id)).toList();
+
+  ({int remainingKurus, bool hasInvalid}) _computeCustomRemaining(
+    int totalKurus,
+    List<SharedGroupMember> participants,
+  ) {
+    var sumKurus = 0;
+    var hasInvalid = false;
+    for (final member in participants) {
+      final raw = _customControllers[member.id]?.text.trim() ?? '';
+      if (raw.isEmpty) continue;
+      final share = parseAmount(raw);
+      if (share == null || share < 0) {
+        hasInvalid = true;
+        continue;
+      }
+      sumKurus += DebtSimplifier.toKurus(share);
+    }
+    return (remainingKurus: totalKurus - sumKurus, hasInvalid: hasInvalid);
+  }
+
+  ({int remainingBp, bool hasInvalid}) _computePercentRemaining(
+    List<SharedGroupMember> participants,
+  ) {
+    var sumBp = 0;
+    var hasInvalid = false;
+    for (final member in participants) {
+      final raw = _percentControllers[member.id]?.text.trim() ?? '';
+      if (raw.isEmpty) continue;
+      final pct = parseAmount(raw);
+      if (pct == null || pct < 0) {
+        hasInvalid = true;
+        continue;
+      }
+      sumBp += DebtSimplifier.toBasisPoints(pct);
+    }
+    return (remainingBp: 10000 - sumBp, hasInvalid: hasInvalid);
+  }
+
+  bool get _canSave {
+    final totalAmount = parseAmount(_amountController.text);
+    final totalKurus = totalAmount == null
+        ? 0
+        : DebtSimplifier.toKurus(totalAmount);
+    final participants = _selectedMembers;
+    if (totalKurus <= 0 || participants.isEmpty) {
+      return false;
+    }
+    if (_splitType == SplitType.custom) {
+      final status = _computeCustomRemaining(totalKurus, participants);
+      return !status.hasInvalid && status.remainingKurus == 0;
+    }
+    if (_splitType == SplitType.percent) {
+      final status = _computePercentRemaining(participants);
+      return !status.hasInvalid && status.remainingBp == 0;
+    }
+    return true;
+  }
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
@@ -171,10 +235,11 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
       return;
     }
 
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
     final splitDrafts = <ExpenseSplitDraft>[];
     if (_splitType == SplitType.equal) {
       final shares = DebtSimplifier.splitEqually(
-        totalAmount,
+        DebtSimplifier.fromKurus(totalKurus),
         participants.length,
       );
       for (var i = 0; i < participants.length; i++) {
@@ -188,47 +253,56 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     } else if (_splitType == SplitType.custom) {
       var sumKurus = 0;
       for (final member in participants) {
-        final share = parseAmount(_customControllers[member.id]?.text ?? '');
+        final raw = _customControllers[member.id]?.text.trim() ?? '';
+        final share = raw.isEmpty ? 0.0 : parseAmount(raw);
         if (share == null || share < 0) {
           _showError('${member.displayName} için geçerli bir tutar girin.');
           return;
         }
-        sumKurus += DebtSimplifier.toKurus(share);
+        final shareKurus = DebtSimplifier.toKurus(share);
+        sumKurus += shareKurus;
         splitDrafts.add(
-          ExpenseSplitDraft(memberId: member.id, shareAmount: share),
+          ExpenseSplitDraft(
+            memberId: member.id,
+            shareAmount: DebtSimplifier.fromKurus(shareKurus),
+          ),
         );
       }
-      if ((sumKurus - DebtSimplifier.toKurus(totalAmount)).abs() > 1) {
+      if (sumKurus != totalKurus) {
         _showError(
-          'Özel tutarların toplamı ${formatCurrency(totalAmount)} olmalıdır.',
+          'Özel tutarların toplamı ${formatCurrency(DebtSimplifier.fromKurus(totalKurus))} olmalıdır.',
         );
         return;
       }
     } else {
       final percents = <double>[];
-      var percentSum = 0.0;
+      var percentBpSum = 0;
       for (final member in participants) {
-        final pct = parseAmount(_percentControllers[member.id]?.text ?? '');
+        final raw = _percentControllers[member.id]?.text.trim() ?? '';
+        final pct = raw.isEmpty ? 0.0 : parseAmount(raw);
         if (pct == null || pct < 0) {
           _showError('${member.displayName} için geçerli bir yüzde girin.');
           return;
         }
         percents.add(pct);
-        percentSum += pct;
+        percentBpSum += DebtSimplifier.toBasisPoints(pct);
       }
-      if ((percentSum - 100.0).abs() > 0.01) {
+      if (percentBpSum != 10000) {
         _showError(
-          'Yüzdelerin toplamı %100 olmalıdır (girilen: %${percentSum.toStringAsFixed(1)}).',
+          'Yüzdelerin toplamı %100 olmalıdır (girilen: %${(percentBpSum / 100).toStringAsFixed(2)}).',
         );
         return;
       }
-      final shares = DebtSimplifier.splitByPercentages(totalAmount, percents);
+      final shares = DebtSimplifier.splitByPercentages(
+        DebtSimplifier.fromKurus(totalKurus),
+        percents,
+      );
       for (var i = 0; i < participants.length; i++) {
         splitDrafts.add(
           ExpenseSplitDraft(
             memberId: participants[i].id,
             shareAmount: shares[i],
-            sharePercent: percents[i],
+            sharePercent: DebtSimplifier.toBasisPoints(percents[i]) / 100.0,
           ),
         );
       }
@@ -248,7 +322,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
         groupId: widget.group.id,
         payerMemberId: _payerMemberId!,
         title: _titleController.text.trim(),
-        totalAmount: totalAmount,
+        totalAmount: DebtSimplifier.fromKurus(totalKurus),
         category: _selectedCategory,
         splitType: _splitType,
         date: _selectedDate,
@@ -280,10 +354,16 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final totalAmount = parseAmount(_amountController.text) ?? 0;
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
     final participants = _selectedMembers;
-    final equalShares = totalAmount > 0 && participants.isNotEmpty
-        ? DebtSimplifier.splitEqually(totalAmount, participants.length)
+    final equalShares = totalKurus > 0 && participants.isNotEmpty
+        ? DebtSimplifier.splitEqually(
+            DebtSimplifier.fromKurus(totalKurus),
+            participants.length,
+          )
         : const <double>[];
+    final customStatus = _computeCustomRemaining(totalKurus, participants);
+    final percentStatus = _computePercentRemaining(participants);
 
     return Scaffold(
       appBar: AppBar(title: Text('${widget.group.name} • Harcama Ekle')),
@@ -514,44 +594,77 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
               )
             else if (_splitType == SplitType.custom)
               Column(
-                children: participants.map((member) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: TextFormField(
-                      controller: _customControllers[member.id],
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _RemainingBanner(
+                    isBalanced:
+                        totalKurus > 0 &&
+                        !customStatus.hasInvalid &&
+                        customStatus.remainingKurus == 0,
+                    text: customStatus.hasInvalid
+                        ? 'Geçersiz tutar girildi'
+                        : customStatus.remainingKurus == 0 && totalKurus > 0
+                        ? 'Kalan tutar: 0,00 ₺ (Tam eşleşti)'
+                        : customStatus.remainingKurus > 0
+                        ? 'Kalan tutar: ${formatCurrency(DebtSimplifier.fromKurus(customStatus.remainingKurus))}'
+                        : 'Fazla tutar: ${formatCurrency(DebtSimplifier.fromKurus(-customStatus.remainingKurus))}',
+                  ),
+                  const SizedBox(height: 10),
+                  ...participants.map((member) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextFormField(
+                        controller: _customControllers[member.id],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: '${member.displayName} tutarı (₺)',
+                          hintText: '0,00',
+                        ),
                       ),
-                      decoration: InputDecoration(
-                        labelText: '${member.displayName} tutarı (₺)',
-                        hintText: '0,00',
-                      ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }),
+                ],
               )
             else
               Column(
-                children: participants.map((member) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: TextFormField(
-                      controller: _percentControllers[member.id],
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _RemainingBanner(
+                    isBalanced:
+                        !percentStatus.hasInvalid &&
+                        percentStatus.remainingBp == 0,
+                    text: percentStatus.hasInvalid
+                        ? 'Geçersiz yüzde girildi'
+                        : percentStatus.remainingBp == 0
+                        ? 'Kalan yüzde: %0,00 (Tam eşleşti)'
+                        : percentStatus.remainingBp > 0
+                        ? 'Kalan yüzde: %${(percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}'
+                        : 'Fazla yüzde: %${(-percentStatus.remainingBp / 100).toStringAsFixed(2).replaceAll('.', ',')}',
+                  ),
+                  const SizedBox(height: 10),
+                  ...participants.map((member) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextFormField(
+                        controller: _percentControllers[member.id],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: '${member.displayName} yüzdesi (%)',
+                          hintText: '50',
+                          suffixText: '%',
+                        ),
                       ),
-                      decoration: InputDecoration(
-                        labelText: '${member.displayName} yüzdesi (%)',
-                        hintText: '50',
-                        suffixText: '%',
-                      ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }),
+                ],
               ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: _isSaving ? null : _save,
+              onPressed: (_isSaving || !_canSave) ? null : _save,
               icon: _isSaving
                   ? const SizedBox(
                       width: 18,
@@ -563,6 +676,48 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RemainingBanner extends StatelessWidget {
+  const _RemainingBanner({required this.isBalanced, required this.text});
+
+  final bool isBalanced;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isBalanced
+        ? AppTheme.positiveFor(context)
+        : AppTheme.negativeFor(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isBalanced
+                ? Icons.check_circle_outline_rounded
+                : Icons.error_outline_rounded,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: AppTheme.tabularStyle(
+                TextStyle(color: color, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

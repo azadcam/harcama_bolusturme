@@ -270,10 +270,12 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                 Builder(
                   builder: (context) {
                     final m = data.members[i];
-                    final bal = summary.netBalancesByMemberId[m.id] ?? 0;
-                    final color = bal > 0.005
+                    final balKurus =
+                        summary.netBalancesKurusByMemberId[m.id] ?? 0;
+                    final bal = DebtSimplifier.fromKurus(balKurus);
+                    final color = balKurus > 0
                         ? AppTheme.positiveFor(context)
-                        : bal < -0.005
+                        : balKurus < 0
                         ? AppTheme.negativeFor(context)
                         : theme.colorScheme.onSurfaceVariant;
                     return ListTile(
@@ -282,15 +284,15 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(
-                        bal > 0.005
+                        balKurus > 0
                             ? 'Alacaklı'
-                            : bal < -0.005
+                            : balKurus < 0
                             ? 'Borçlu'
                             : 'Dengede',
                         style: TextStyle(color: color),
                       ),
                       trailing: Text(
-                        '${bal > 0.005 ? '+' : ''}${formatCurrency(bal)}',
+                        '${balKurus > 0 ? '+' : ''}${formatCurrency(bal)}',
                         style: AppTheme.tabularStyle(
                           TextStyle(
                             color: color,

@@ -127,14 +127,18 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
         .where((g) => g.group.isArchived == _showArchived)
         .toList();
 
-    var totalReceivable = 0.0;
-    var totalDebt = 0.0;
+    var totalReceivableKurus = 0;
+    var totalDebtKurus = 0;
     for (final g in activeGroups) {
-      final bal = _myBalanceIn(g);
-      if (bal > 0.005) totalReceivable += bal;
-      if (bal < -0.005) totalDebt += bal.abs();
+      final balKurus = DebtSimplifier.toKurus(_myBalanceIn(g));
+      if (balKurus > 0) totalReceivableKurus += balKurus;
+      if (balKurus < 0) totalDebtKurus += -balKurus;
     }
-    final netTotal = totalReceivable - totalDebt;
+    final totalReceivable = DebtSimplifier.fromKurus(totalReceivableKurus);
+    final totalDebt = DebtSimplifier.fromKurus(totalDebtKurus);
+    final netTotal = DebtSimplifier.fromKurus(
+      totalReceivableKurus - totalDebtKurus,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -259,9 +263,10 @@ class _OverallSummaryCard extends StatelessWidget {
     final theme = Theme.of(context);
     final posColor = AppTheme.positiveFor(context);
     final negColor = AppTheme.negativeFor(context);
-    final netColor = net > 0.005
+    final netKurus = DebtSimplifier.toKurus(net);
+    final netColor = netKurus > 0
         ? posColor
-        : net < -0.005
+        : netKurus < 0
         ? negColor
         : theme.colorScheme.onSurface;
 
@@ -279,7 +284,7 @@ class _OverallSummaryCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '${net > 0.005 ? '+' : ''}${formatCurrency(net)}',
+              '${netKurus > 0 ? '+' : ''}${formatCurrency(net)}',
               style: AppTheme.tabularStyle(
                 theme.textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -369,17 +374,19 @@ class _GroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final totalExpense = data.expenses
+    final totalExpenseKurus = data.expenses
         .where((e) => !e.isSettlement)
-        .fold<double>(0, (sum, e) => sum + e.totalAmount);
-    final balanceColor = myBalance > 0.005
+        .fold<int>(0, (sum, e) => sum + DebtSimplifier.toKurus(e.totalAmount));
+    final totalExpense = DebtSimplifier.fromKurus(totalExpenseKurus);
+    final balanceKurus = DebtSimplifier.toKurus(myBalance);
+    final balanceColor = balanceKurus > 0
         ? AppTheme.positiveFor(context)
-        : myBalance < -0.005
+        : balanceKurus < 0
         ? AppTheme.negativeFor(context)
         : theme.colorScheme.onSurfaceVariant;
-    final balanceLabel = myBalance > 0.005
+    final balanceLabel = balanceKurus > 0
         ? '+${formatCurrency(myBalance)}'
-        : myBalance < -0.005
+        : balanceKurus < 0
         ? formatCurrency(myBalance)
         : 'Dengede';
 

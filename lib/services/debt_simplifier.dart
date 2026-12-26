@@ -22,11 +22,12 @@ class DebtTransfer {
     return other is DebtTransfer &&
         other.fromMember == fromMember &&
         other.toMember == toMember &&
-        (other.amount - amount).abs() < 0.001;
+        DebtSimplifier.toKurus(other.amount) == DebtSimplifier.toKurus(amount);
   }
 
   @override
-  int get hashCode => Object.hash(fromMember, toMember, (amount * 100).round());
+  int get hashCode =>
+      Object.hash(fromMember, toMember, DebtSimplifier.toKurus(amount));
 
   @override
   String toString() =>
@@ -52,6 +53,8 @@ class DebtSimplifier {
 
   static double fromKurus(int kurus) => kurus / 100.0;
 
+  static int toBasisPoints(double percent) => (percent * 100).round();
+
   /// Verilen tutarı kuruş bazlı olarak katılımcılara eşit dağıtır.
   /// Artık kuruşlar ilk katılımcılardan başlayarak +1 kuruş olarak eklenir;
   /// böylece payların toplamı her zaman toplam tutara tam eşit olur.
@@ -75,8 +78,8 @@ class DebtSimplifier {
   }
 
   /// Verilen tutarı yüzde listesine göre kuruş bazlı dağıtır.
-  /// Yüzdelerin toplamı 100 olmalıdır (±0.01 tolerans). Yuvarlama artığı
-  /// en yüksek paya eklenerek toplamın tutara tam eşit olması sağlanır.
+  /// Yüzdelerin toplamı baz puan (100.00% = 10000) cinsinden tam 10000 olmalıdır.
+  /// Yuvarlama artığı en yüksek paya eklenerek toplamın tutara tam eşit olması sağlanır.
   static List<double> splitByPercentages(
     double totalAmount,
     List<double> percentages,
@@ -89,7 +92,8 @@ class DebtSimplifier {
       );
     }
 
-    var percentSum = 0.0;
+    var percentBpSum = 0;
+    final percentBps = <int>[];
     for (final p in percentages) {
       if (p < 0 || !p.isFinite) {
         throw ArgumentError.value(
@@ -98,11 +102,13 @@ class DebtSimplifier {
           'Yüzde değerleri negatif olamaz.',
         );
       }
-      percentSum += p;
+      final bp = toBasisPoints(p);
+      percentBps.add(bp);
+      percentBpSum += bp;
     }
-    if ((percentSum - 100.0).abs() > 0.01) {
+    if (percentBpSum != 10000) {
       throw ArgumentError(
-        'Yüzdelerin toplamı 100 olmalıdır (girilen: ${percentSum.toStringAsFixed(2)}).',
+        'Yüzdelerin toplamı %100 olmalıdır (girilen: %${(percentBpSum / 100).toStringAsFixed(2)}).',
       );
     }
 
@@ -111,11 +117,11 @@ class DebtSimplifier {
     var assignedKurus = 0;
     var maxIndex = 0;
 
-    for (var i = 0; i < percentages.length; i++) {
-      final shareKurus = (totalKurus * percentages[i] / 100.0).round();
+    for (var i = 0; i < percentBps.length; i++) {
+      final shareKurus = (totalKurus * percentBps[i] / 10000).round();
       kurusShares.add(shareKurus);
       assignedKurus += shareKurus;
-      if (percentages[i] > percentages[maxIndex]) {
+      if (percentBps[i] > percentBps[maxIndex]) {
         maxIndex = i;
       }
     }
@@ -151,14 +157,16 @@ class DebtSimplifier {
 
     final netBalances = <SharedGroupMember, double>{};
     final netBalancesByMemberId = <String, double>{};
+    final netBalancesKurusByMemberId = <String, int>{};
     final creditors = <_SharedBalanceEntry>[];
     final debtors = <_SharedBalanceEntry>[];
 
     for (final member in members) {
       final kurus = balanceKurus[member.id] ?? 0;
-      final amount = fromKurus(kurus);
-      netBalances[member] = amount == 0 ? 0.0 : amount;
-      netBalancesByMemberId[member.id] = amount == 0 ? 0.0 : amount;
+      final amount = kurus == 0 ? 0.0 : fromKurus(kurus);
+      netBalances[member] = amount;
+      netBalancesByMemberId[member.id] = amount;
+      netBalancesKurusByMemberId[member.id] = kurus;
 
       if (kurus > 0) {
         creditors.add(_SharedBalanceEntry(member: member, kurus: kurus));
@@ -201,6 +209,7 @@ class DebtSimplifier {
     return SharedDebtSummary(
       netBalances: netBalances,
       netBalancesByMemberId: netBalancesByMemberId,
+      netBalancesKurusByMemberId: netBalancesKurusByMemberId,
       transfers: transfers,
     );
   }
@@ -250,9 +259,9 @@ class DebtSimplifier {
       final id = member.id;
       if (id == null) continue;
       final kurus = balanceKurusById[id] ?? 0;
-      final amount = fromKurus(kurus);
-      netBalances[member] = amount == 0 ? 0.0 : amount;
-      netBalancesByMemberId[id] = amount == 0 ? 0.0 : amount;
+      final amount = kurus == 0 ? 0.0 : fromKurus(kurus);
+      netBalances[member] = amount;
+      netBalancesByMemberId[id] = amount;
 
       if (kurus > 0) {
         creditors.add(_BalanceEntry(member: member, kurus: kurus));
@@ -331,11 +340,13 @@ class SharedDebtSummary {
   const SharedDebtSummary({
     required this.netBalances,
     required this.netBalancesByMemberId,
+    required this.netBalancesKurusByMemberId,
     required this.transfers,
   });
 
   final Map<SharedGroupMember, double> netBalances;
   final Map<String, double> netBalancesByMemberId;
+  final Map<String, int> netBalancesKurusByMemberId;
   final List<SharedDebtTransfer> transfers;
 }
 
