@@ -149,7 +149,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Ali Yılmaz'), findsWidgets);
+        expect(find.text('Ali Yılmaz (Ben)'), findsWidgets);
         expect(find.text('Ayşe Demir'), findsOneWidget);
         expect(find.text('Eski Üye'), findsNothing);
       },

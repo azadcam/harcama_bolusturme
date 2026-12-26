@@ -55,12 +55,12 @@ void main() {
 
     // Geçersiz toplam (%40 + %40 = %80) -> kalan yüzde gösterilir ve Kaydet pasif olur
     await tester.scrollUntilVisible(
-      find.widgetWithText(TextFormField, 'Ali Yılmaz yüzdesi (%)'),
+      find.widgetWithText(TextFormField, 'Ali Yılmaz (Ben) yüzdesi (%)'),
       200,
       scrollable: listScrollable,
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Ali Yılmaz yüzdesi (%)'),
+      find.widgetWithText(TextFormField, 'Ali Yılmaz (Ben) yüzdesi (%)'),
       '40',
     );
     await tester.enterText(
@@ -87,7 +87,7 @@ void main() {
       scrollable: listScrollable,
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Ali Yılmaz yüzdesi (%)'),
+      find.widgetWithText(TextFormField, 'Ali Yılmaz (Ben) yüzdesi (%)'),
       '60',
     );
     await tester.enterText(

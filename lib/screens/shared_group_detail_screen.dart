@@ -11,6 +11,7 @@ import '../models/guest_claim_request.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
+import '../services/member_display_helper.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
@@ -146,12 +147,21 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     final data = _data;
     if (data == null) return;
     final memberMap = {for (final m in data.members) m.id: m};
+    final memberLabels = MemberDisplayHelper.buildLabels(
+      members: data.members,
+      currentUserId: widget.repository.currentUserId,
+      profiles: data.memberProfiles,
+    );
+    final colorIndices = MemberDisplayHelper.assignColorIndices(
+      members: data.members,
+      paletteLength: context.appColors.avatarPalette.length,
+    );
     final expenseSplits = data.splits
         .where((s) => s.expenseId == expense.id)
         .toList();
     final history = data.historyForExpense(expense.id);
     final historyTimestamp = DateFormat('dd.MM.yyyy HH:mm');
-    final payerName = memberMap[expense.payerMemberId]?.displayName ?? 'Üye';
+    final payerName = memberLabels[expense.payerMemberId] ?? 'Üye';
     final canManage = data.canManageExpense(
       expense,
       widget.repository.currentUserId,
@@ -220,9 +230,17 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                   (s) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(memberMap[s.memberId]?.displayName ?? 'Üye'),
+                        MemberAvatar(
+                          name: memberMap[s.memberId]?.displayName ?? 'Üye',
+                          colorIndex: colorIndices[s.memberId] ?? 0,
+                          radius: 10,
+                          fontSize: 9,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(memberLabels[s.memberId] ?? 'Üye'),
+                        ),
                         Text(
                           formatCurrency(s.shareAmount),
                           style: AppTheme.tabularStyle(
@@ -483,6 +501,11 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
       return;
     }
 
+    final memberLabels = MemberDisplayHelper.buildLabels(
+      members: data.members,
+      currentUserId: currentUid,
+      profiles: data.memberProfiles,
+    );
     final selected = await showDialog<SharedGroupMember>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
@@ -491,20 +514,21 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
             .map(
               (m) => SimpleDialogOption(
                 onPressed: () => Navigator.of(dialogContext).pop(m),
-                child: Text(m.displayName),
+                child: Text(memberLabels[m.id] ?? m.displayName),
               ),
             )
             .toList(),
       ),
     );
     if (selected == null || selected.userId == null || !mounted) return;
+    final selectedLabel = memberLabels[selected.id] ?? selected.displayName;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Kuruculuk Devrini Onayla'),
         content: Text(
-          'Grup kuruculuğunu ${selected.displayName} kişisine devretmek istiyor musunuz?',
+          'Grup kuruculuğunu $selectedLabel kişisine devretmek istiyor musunuz?',
         ),
         actions: [
           TextButton(
@@ -530,9 +554,7 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Kuruculuk ${selected.displayName} kişisine devredildi.',
-          ),
+          content: Text('Kuruculuk $selectedLabel kişisine devredildi.'),
         ),
       );
     } on OrtakException catch (e) {
@@ -758,10 +780,14 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
 
   Widget _buildExpensesTab(SharedGroupDetailData data) {
     final isCreator = data.group.createdBy == widget.repository.currentUserId;
+    final memberLabels = MemberDisplayHelper.buildLabels(
+      members: data.members,
+      currentUserId: widget.repository.currentUserId,
+      profiles: data.memberProfiles,
+    );
     final pendingClaims = isCreator
         ? data.guestClaimRequests.where((c) => c.isPending).toList()
         : const <GuestClaimRequest>[];
-    final memberMap = {for (final m in data.members) m.id: m};
 
     if (data.expenses.isEmpty && pendingClaims.isEmpty) {
       return const FintechEmptyState(
@@ -782,15 +808,14 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
       );
       items.add(const SizedBox(height: 8));
       for (final claim in pendingClaims) {
-        final guestName =
-            memberMap[claim.guestMemberId]?.displayName ?? 'Misafir';
-        final requesterName =
-            data.memberProfiles[claim.requesterUserId]?.fullName ??
-            data.members
-                .where((m) => m.userId == claim.requesterUserId)
-                .firstOrNull
-                ?.displayName ??
-            'Kullanıcı';
+        final guestName = memberLabels[claim.guestMemberId] ?? 'Misafir';
+        final requesterMember = data.members
+            .where((m) => m.userId == claim.requesterUserId)
+            .firstOrNull;
+        final requesterName = requesterMember != null
+            ? (memberLabels[requesterMember.id] ?? requesterMember.displayName)
+            : (data.memberProfiles[claim.requesterUserId]?.fullName ??
+                  'Kullanıcı');
         items.add(
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -857,8 +882,7 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
       itemBuilder: (context, index) {
         if (index < items.length) return items[index];
         final expense = data.expenses[index - items.length];
-        final payerName =
-            memberMap[expense.payerMemberId]?.displayName ?? 'Üye';
+        final payerName = memberLabels[expense.payerMemberId] ?? 'Üye';
         final canManage = data.canManageExpense(
           expense,
           widget.repository.currentUserId,
@@ -1267,6 +1291,15 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
     final uid = widget.repository.currentUserId;
     final isCreator = _data.group.createdBy == uid;
     final members = _data.members;
+    final memberLabels = MemberDisplayHelper.buildLabels(
+      members: members,
+      currentUserId: uid,
+      profiles: _data.memberProfiles,
+    );
+    final colorIndices = MemberDisplayHelper.assignColorIndices(
+      members: members,
+      paletteLength: context.appColors.avatarPalette.length,
+    );
     final activeCount = members.where((m) => m.isActive).length;
     final pendingByGuestId = {
       for (final c in _data.guestClaimRequests.where((c) => c.isPending))
@@ -1327,8 +1360,14 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
                     pendingClaim == null;
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: MemberAvatar(
+                    key: ValueKey('sheet-member-avatar-${m.id}'),
+                    name: m.displayName,
+                    colorIndex: colorIndices[m.id] ?? 0,
+                    radius: 16,
+                  ),
                   title: Text(
-                    m.displayName,
+                    memberLabels[m.id] ?? m.displayName,
                     style: m.hasLeft
                         ? TextStyle(
                             color: Theme.of(context)

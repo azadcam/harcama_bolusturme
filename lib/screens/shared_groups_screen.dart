@@ -228,6 +228,7 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
                         child: _GroupCard(
                           data: item,
                           myBalance: _myBalanceIn(item),
+                          currentUserId: widget.repository.currentUserId,
                           onTap: () => _openGroup(item.group),
                         ),
                       ),
@@ -379,11 +380,13 @@ class _GroupCard extends StatelessWidget {
   const _GroupCard({
     required this.data,
     required this.myBalance,
+    required this.currentUserId,
     required this.onTap,
   });
 
   final SharedGroupDetailData data;
   final double myBalance;
+  final String? currentUserId;
   final VoidCallback onTap;
 
   @override
@@ -459,12 +462,13 @@ class _GroupCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     MemberAvatarStack(
-                      names:
+                      members:
                           (data.members.where((m) => m.isActive).isNotEmpty
                                   ? data.members.where((m) => m.isActive)
                                   : data.members)
-                              .map((m) => m.displayName)
                               .toList(),
+                      currentUserId: currentUserId,
+                      profiles: data.memberProfiles,
                     ),
                     Text(
                       'Toplam: ${formatCurrency(totalExpense)}',

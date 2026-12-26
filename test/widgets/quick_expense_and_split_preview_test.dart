@@ -43,7 +43,7 @@ void main() {
           ),
         );
         expect(amountField.autofocus, isTrue);
-        expect(find.textContaining('(Ben)'), findsOneWidget);
+        expect(find.textContaining('(Ben)'), findsWidgets);
 
         // Tutar gir -> kişi başı eşit pay önizlemesi canlı güncellenir
         await tester.enterText(
@@ -72,7 +72,7 @@ void main() {
 
         // Tam eşitle -> Kaydet aktif olur
         await tester.enterText(
-          find.widgetWithText(TextFormField, 'Ali Yılmaz tutarı (₺)'),
+          find.widgetWithText(TextFormField, 'Ali Yılmaz (Ben) tutarı (₺)'),
           '100',
         );
         await tester.enterText(

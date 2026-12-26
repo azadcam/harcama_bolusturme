@@ -8,7 +8,9 @@ import '../models/user_profile.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../services/iban_helper.dart';
+import '../services/member_display_helper.dart';
 import '../theme/app_theme.dart';
+import 'fintech_widgets.dart';
 import 'iban_payment_card.dart';
 import 'status_badge.dart';
 
@@ -177,6 +179,21 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
     );
     final uid = widget.repository.currentUserId;
     final memberMap = {for (final m in data.members) m.id: m};
+    final memberLabels = MemberDisplayHelper.buildLabels(
+      members: data.members,
+      currentUserId: uid,
+      profiles: data.memberProfiles,
+    );
+    final memberLabelsWithLeft = MemberDisplayHelper.buildLabels(
+      members: data.members,
+      currentUserId: uid,
+      profiles: data.memberProfiles,
+      includeLeftTag: true,
+    );
+    final colorIndices = MemberDisplayHelper.assignColorIndices(
+      members: data.members,
+      paletteLength: context.appColors.avatarPalette.length,
+    );
     final pendingRequests = data.settlementRequests
         .where((r) => r.isPending)
         .toList();
@@ -224,7 +241,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            '${from?.displayName ?? 'Üye'} → ${to?.displayName ?? 'Üye'}',
+                            '${memberLabels[req.fromMemberId] ?? 'Üye'} → ${memberLabels[req.toMemberId] ?? 'Üye'}',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           Text(
@@ -311,9 +328,8 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                         : balKurus < 0
                         ? OrtakStatusBadge.debt(compact: true)
                         : OrtakStatusBadge.settled(compact: true);
-                    final memberTitle = m.hasLeft
-                        ? '${m.displayName} (Ayrıldı)'
-                        : m.displayName;
+                    final memberTitle =
+                        memberLabelsWithLeft[m.id] ?? m.displayName;
                     final amountText =
                         '${balKurus > 0 ? '+' : ''}${formatCurrency(bal)}';
                     return Semantics(
@@ -324,32 +340,47 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                           horizontal: AppSpacing.lg,
                           vertical: AppSpacing.md,
                         ),
-                        child: Column(
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Wrap(
-                              spacing: AppSpacing.sm,
-                              runSpacing: AppSpacing.xs,
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  memberTitle,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  amountText,
-                                  style: AppTypography.amountSmall(
-                                    context,
-                                    color: color,
-                                  ),
-                                ),
-                              ],
+                            MemberAvatar(
+                              key: ValueKey('settlement-avatar-${m.id}'),
+                              name: m.displayName,
+                              colorIndex: colorIndices[m.id] ?? 0,
+                              radius: 16,
                             ),
-                            const SizedBox(height: AppSpacing.xs),
-                            badge,
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: AppSpacing.sm,
+                                    runSpacing: AppSpacing.xs,
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        memberTitle,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        amountText,
+                                        style: AppTypography.amountSmall(
+                                          context,
+                                          color: color,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  badge,
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -411,7 +442,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${transfer.fromMember.displayName} → ${transfer.toMember.displayName}',
+                            '${memberLabels[transfer.fromMember.id] ?? transfer.fromMember.displayName} → ${memberLabels[transfer.toMember.id] ?? transfer.toMember.displayName}',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 2),

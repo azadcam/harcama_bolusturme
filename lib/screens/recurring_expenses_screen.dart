@@ -6,6 +6,7 @@ import '../models/recurring_expense.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
+import '../services/member_display_helper.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
@@ -99,9 +100,13 @@ class _RecurringExpensesScreenState extends State<RecurringExpensesScreen> {
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    final memberMap = {
-      for (final m in data?.members ?? const <SharedGroupMember>[]) m.id: m,
-    };
+    final memberLabels = data == null
+        ? const <String, String>{}
+        : MemberDisplayHelper.buildLabels(
+            members: data.members,
+            currentUserId: widget.repository.currentUserId,
+            profiles: data.memberProfiles,
+          );
 
     return Scaffold(
       appBar: AppBar(title: const Text('Tekrarlayan Giderler')),
@@ -127,8 +132,7 @@ class _RecurringExpensesScreenState extends State<RecurringExpensesScreen> {
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final item = data.recurringExpenses[index];
-                final payerName =
-                    memberMap[item.payerMemberId]?.displayName ?? 'Üye';
+                final payerName = memberLabels[item.payerMemberId] ?? 'Üye';
                 return Card(
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -343,6 +347,14 @@ class _RecurringExpenseFormSheetState
 
   @override
   Widget build(BuildContext context) {
+    final memberLabels = MemberDisplayHelper.buildLabels(
+      members: widget.members,
+      currentUserId: widget.repository.currentUserId,
+    );
+    final colorIndices = MemberDisplayHelper.assignColorIndices(
+      members: widget.members,
+      paletteLength: context.appColors.avatarPalette.length,
+    );
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -421,12 +433,29 @@ class _RecurringExpenseFormSheetState
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               initialValue: _payerMemberId,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Ödeyen'),
               items: widget.members
                   .map(
                     (m) => DropdownMenuItem(
                       value: m.id,
-                      child: Text(m.displayName),
+                      child: Row(
+                        children: [
+                          MemberAvatar(
+                            name: m.displayName,
+                            colorIndex: colorIndices[m.id] ?? 0,
+                            radius: 10,
+                            fontSize: 9,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              memberLabels[m.id] ?? m.displayName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   )
                   .toList(),
@@ -442,7 +471,13 @@ class _RecurringExpenseFormSheetState
               runSpacing: 6,
               children: widget.members.map((m) {
                 return FilterChip(
-                  label: Text(m.displayName),
+                  avatar: MemberAvatar(
+                    name: m.displayName,
+                    colorIndex: colorIndices[m.id] ?? 0,
+                    radius: 11,
+                    fontSize: 9,
+                  ),
+                  label: Text(memberLabels[m.id] ?? m.displayName),
                   selected: _selectedMemberIds.contains(m.id),
                   onSelected: (selected) {
                     setState(() {
