@@ -162,6 +162,10 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
         .where((s) => s.expenseId == expense.id)
         .toList();
     final payerName = memberMap[expense.payerMemberId]?.displayName ?? 'Üye';
+    final canManage = data.canManageExpense(
+      expense,
+      widget.repository.currentUserId,
+    );
 
     await showModalBottomSheet<void>(
       context: context,
@@ -238,6 +242,25 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                   ),
                 ),
               ],
+              if (canManage) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(sheetContext).colorScheme.error,
+                    ),
+                    onPressed: () async {
+                      final cancelled = await _deleteExpense(expense);
+                      if (cancelled && sheetContext.mounted) {
+                        Navigator.of(sheetContext).pop();
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Harcamayı İptal Et'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -249,8 +272,11 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Harcamayı Sil'),
-        content: Text('"${expense.title}" kaydını silmek istiyor musunuz?'),
+        title: const Text('Harcamayı İptal Et'),
+        content: Text(
+          '"${expense.title}" kaydını iptal etmek istiyor musunuz? '
+          'İptal edilen harcama bakiyelerden düşülür.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -258,18 +284,30 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Sil'),
+            child: const Text('İptal Et'),
           ),
         ],
       ),
     );
     if (confirmed != true) return false;
-    await widget.repository.deleteExpense(
-      groupId: widget.initialGroup.id,
-      expenseId: expense.id,
-    );
-    await _loadData();
-    return true;
+    try {
+      await widget.repository.deleteExpense(
+        groupId: widget.initialGroup.id,
+        expenseId: expense.id,
+      );
+      await _loadData();
+      return true;
+    } on OrtakException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+      return false;
+    }
   }
 
   Future<void> _showMembersSheet() async {
@@ -421,7 +459,48 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
         final expense = data.expenses[index];
         final payerName =
             memberMap[expense.payerMemberId]?.displayName ?? 'Üye';
+        final canManage = data.canManageExpense(
+          expense,
+          widget.repository.currentUserId,
+        );
         final colorScheme = Theme.of(context).colorScheme;
+        final card = Card(
+          child: ListTile(
+            onTap: () => _showExpenseDetail(expense),
+            leading: CircleAvatar(
+              backgroundColor: expense.isSettlement
+                  ? AppTheme.positiveFor(context).withValues(alpha: 0.14)
+                  : colorScheme.primary.withValues(alpha: 0.12),
+              foregroundColor: expense.isSettlement
+                  ? AppTheme.positiveFor(context)
+                  : colorScheme.primary,
+              child: Icon(
+                expense.isSettlement
+                    ? Icons.handshake_outlined
+                    : Icons.receipt_long_outlined,
+              ),
+            ),
+            title: Text(
+              expense.title,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text('$payerName • ${formatDate(expense.date)}'),
+            trailing: Text(
+              formatCurrency(expense.totalAmount),
+              style: AppTheme.tabularStyle(
+                TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: expense.isSettlement
+                      ? AppTheme.positiveFor(context)
+                      : colorScheme.primary,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        if (!canManage) return card;
+
         return Dismissible(
           key: ValueKey('shared-expense-${expense.id}'),
           direction: DismissDirection.endToStart,
@@ -435,40 +514,7 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
             ),
             child: Icon(Icons.delete_outline, color: colorScheme.onError),
           ),
-          child: Card(
-            child: ListTile(
-              onTap: () => _showExpenseDetail(expense),
-              leading: CircleAvatar(
-                backgroundColor: expense.isSettlement
-                    ? AppTheme.positiveFor(context).withValues(alpha: 0.14)
-                    : colorScheme.primary.withValues(alpha: 0.12),
-                foregroundColor: expense.isSettlement
-                    ? AppTheme.positiveFor(context)
-                    : colorScheme.primary,
-                child: Icon(
-                  expense.isSettlement
-                      ? Icons.handshake_outlined
-                      : Icons.receipt_long_outlined,
-                ),
-              ),
-              title: Text(
-                expense.title,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text('$payerName • ${formatDate(expense.date)}'),
-              trailing: Text(
-                formatCurrency(expense.totalAmount),
-                style: AppTheme.tabularStyle(
-                  TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: expense.isSettlement
-                        ? AppTheme.positiveFor(context)
-                        : colorScheme.primary,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          child: card,
         );
       },
     );

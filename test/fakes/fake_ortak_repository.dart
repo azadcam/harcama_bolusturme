@@ -300,8 +300,9 @@ class FakeOrtakRepository implements OrtakRepository {
   Future<SharedGroupDetailData> getGroupDetail(String groupId) async {
     final group = groups.firstWhere((g) => g.id == groupId);
     final groupMembers = members.where((m) => m.groupId == groupId).toList();
-    final groupExpenses = expenses.where((e) => e.groupId == groupId).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final groupExpenses =
+        expenses.where((e) => e.groupId == groupId && !e.isDeleted).toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
     final expenseIds = groupExpenses.map((e) => e.id).toSet();
     final groupSplits = splits
         .where((s) => expenseIds.contains(s.expenseId))
@@ -466,7 +467,9 @@ class FakeOrtakRepository implements OrtakRepository {
     }
 
     final groupMembers = members.where((m) => m.groupId == groupId).toList();
-    final groupExpenses = expenses.where((e) => e.groupId == groupId).toList();
+    final groupExpenses = expenses
+        .where((e) => e.groupId == groupId && !e.isDeleted)
+        .toList();
     final expenseIds = groupExpenses.map((e) => e.id).toSet();
     final groupSplits = splits
         .where((s) => expenseIds.contains(s.expenseId))
@@ -623,8 +626,52 @@ class FakeOrtakRepository implements OrtakRepository {
     required String groupId,
     required String expenseId,
   }) async {
-    expenses.removeWhere((e) => e.id == expenseId && e.groupId == groupId);
-    splits.removeWhere((s) => s.expenseId == expenseId);
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+
+    final index = expenses.indexWhere(
+      (e) => e.id == expenseId && e.groupId == groupId,
+    );
+    if (index < 0 || expenses[index].isDeleted) {
+      throw const OrtakException(
+        'Harcama bulunamadı veya zaten iptal edilmiş.',
+      );
+    }
+
+    final expense = expenses[index];
+    final group = groups.where((g) => g.id == groupId).firstOrNull;
+    final payerMember = members
+        .where((m) => m.id == expense.payerMemberId)
+        .firstOrNull;
+    final isAuthorized =
+        expense.createdBy == uid ||
+        group?.createdBy == uid ||
+        (payerMember?.userId != null && payerMember!.userId == uid);
+
+    if (!isAuthorized) {
+      throw const OrtakException(
+        'Bu harcamayı yalnızca ekleyen, ödeyen veya grup kurucusu iptal edebilir.',
+      );
+    }
+
+    expenses[index] = expense.copyWith(
+      deletedAt: DateTime.now(),
+      deletedBy: uid,
+    );
+    final me = profiles[uid];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'expense_deleted',
+        description:
+            '${me?.fullName ?? 'Üye'} "${expense.title}" harcamasını iptal etti.',
+        amount: expense.totalAmount,
+        createdAt: DateTime.now(),
+      ),
+    );
     _notifyGroup(groupId);
   }
 

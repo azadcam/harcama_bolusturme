@@ -49,7 +49,9 @@ class StatsCalculator {
     DateTime? now,
   }) {
     final referenceDate = now ?? DateTime.now();
-    final regularExpenses = expenses.where((e) => !e.isSettlement).toList();
+    final regularExpenses = expenses
+        .where((e) => !e.isDeleted && !e.isSettlement)
+        .toList();
     final regularExpenseIds = regularExpenses.map((e) => e.id).toSet();
     final regularById = {for (final e in regularExpenses) e.id: e};
 

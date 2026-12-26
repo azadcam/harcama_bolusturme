@@ -139,6 +139,8 @@ class SharedExpense {
     this.isSettlement = false,
     this.createdBy,
     required this.createdAt,
+    this.deletedAt,
+    this.deletedBy,
   });
 
   final String id;
@@ -153,6 +155,11 @@ class SharedExpense {
   final bool isSettlement;
   final String? createdBy;
   final DateTime createdAt;
+  final DateTime? deletedAt;
+  final String? deletedBy;
+
+  bool get isDeleted => deletedAt != null;
+  bool get isActive => deletedAt == null;
 
   factory SharedExpense.fromMap(Map<String, dynamic> map) {
     return SharedExpense(
@@ -170,6 +177,33 @@ class SharedExpense {
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '') ??
           DateTime.now(),
+      deletedAt: map['deleted_at'] == null
+          ? null
+          : DateTime.tryParse(map['deleted_at'] as String),
+      deletedBy: map['deleted_by'] as String?,
+    );
+  }
+
+  SharedExpense copyWith({
+    DateTime? deletedAt,
+    String? deletedBy,
+    bool clearDeleted = false,
+  }) {
+    return SharedExpense(
+      id: id,
+      groupId: groupId,
+      payerMemberId: payerMemberId,
+      title: title,
+      totalAmount: totalAmount,
+      category: category,
+      splitType: splitType,
+      date: date,
+      receiptImageUrl: receiptImageUrl,
+      isSettlement: isSettlement,
+      createdBy: createdBy,
+      createdAt: createdAt,
+      deletedAt: clearDeleted ? null : (deletedAt ?? this.deletedAt),
+      deletedBy: clearDeleted ? null : (deletedBy ?? this.deletedBy),
     );
   }
 }
@@ -216,6 +250,18 @@ class SharedGroupDetailData {
   final List<SharedExpenseSplit> splits;
   final List<SettlementRequestInfo> settlementRequests;
   final Map<String, UserProfile> memberProfiles;
+
+  /// Bir harcamayı yalnızca oluşturan (`createdBy`), ödeyen üye veya grup
+  /// kurucusu düzenleyebilir / iptal edebilir.
+  bool canManageExpense(SharedExpense expense, String? userId) {
+    if (userId == null || expense.isDeleted) return false;
+    if (expense.createdBy == userId || group.createdBy == userId) {
+      return true;
+    }
+    return members.any(
+      (m) => m.id == expense.payerMemberId && m.userId == userId,
+    );
+  }
 }
 
 class SettlementRequestInfo {

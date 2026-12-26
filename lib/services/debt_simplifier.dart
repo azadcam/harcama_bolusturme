@@ -140,8 +140,10 @@ class DebtSimplifier {
     required List<SharedExpenseSplit> splits,
   }) {
     final balanceKurus = <String, int>{for (final m in members) m.id: 0};
+    final activeExpenses = expenses.where((e) => !e.isDeleted).toList();
+    final activeExpenseIds = activeExpenses.map((e) => e.id).toSet();
 
-    for (final expense in expenses) {
+    for (final expense in activeExpenses) {
       if (balanceKurus.containsKey(expense.payerMemberId)) {
         balanceKurus[expense.payerMemberId] =
             balanceKurus[expense.payerMemberId]! + toKurus(expense.totalAmount);
@@ -149,6 +151,7 @@ class DebtSimplifier {
     }
 
     for (final split in splits) {
+      if (!activeExpenseIds.contains(split.expenseId)) continue;
       if (balanceKurus.containsKey(split.memberId)) {
         balanceKurus[split.memberId] =
             balanceKurus[split.memberId]! - toKurus(split.shareAmount);
