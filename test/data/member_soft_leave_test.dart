@@ -59,6 +59,10 @@ void main() {
         repo.switchCurrentUser('u2');
         await repo.approveSettlementRequest(repo.settlementRequests.single.id);
 
+        // Kurucu (u1), başka aktif üye varken önce kuruculuğu devreder
+        repo.switchCurrentUser('u1');
+        await repo.transferGroupOwnership(groupId: 'g1', newOwnerUserId: 'u2');
+
         // Artık Ali (m1-g1) ayrılabilir
         await repo.removeGroupMember(groupId: 'g1', memberId: 'm1-g1');
         final detail = await repo.getGroupDetail('g1');
