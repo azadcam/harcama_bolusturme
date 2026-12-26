@@ -183,13 +183,28 @@ void main() {
       );
       expect(afterApprove.expenses.any((e) => e.isSettlement), isTrue);
 
-      // Reddetme akışı kontrolü
+      // Reddetme akışı kontrolü (önce 25 TL yeni açık borç oluştur)
+      await repo.addExpenseWithSplits(
+        groupId: 'g1',
+        payerMemberId: 'm2-g1',
+        title: 'Kahve',
+        totalAmount: 50,
+        category: 'Yemek',
+        splitType: SplitType.equal,
+        date: DateTime.now(),
+        splits: const [
+          ExpenseSplitDraft(memberId: 'm1-g1', shareAmount: 25),
+          ExpenseSplitDraft(memberId: 'm2-g1', shareAmount: 25),
+        ],
+      );
+      repo.switchCurrentUser('u1');
       await repo.createSettlementRequest(
         groupId: 'g1',
         fromMemberId: 'm1-g1',
         toMemberId: 'm2-g1',
         amount: 25,
       );
+      repo.switchCurrentUser('u2');
       await tester.pumpWidget(
         MaterialApp(
           key: const ValueKey('reject-feed'),

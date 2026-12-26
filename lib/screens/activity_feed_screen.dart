@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/ortak_repository.dart';
 import '../models/activity_log.dart';
 import '../models/shared_group.dart';
+import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
@@ -23,11 +24,15 @@ class _PendingApprovalItem {
     required this.groupName,
     required this.fromName,
     required this.request,
+    required this.isPartial,
+    required this.remainingAfterKurus,
   });
 
   final String groupName;
   final String fromName;
   final SettlementRequestInfo request;
+  final bool isPartial;
+  final int remainingAfterKurus;
 }
 
 class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
@@ -57,16 +62,33 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       if (uid != null) {
         for (final detail in groups) {
           final memberMap = {for (final m in detail.members) m.id: m};
+          final summary = DebtSimplifier.simplify(
+            members: detail.members,
+            expenses: detail.expenses,
+            splits: detail.splits,
+          );
           for (final req in detail.settlementRequests) {
             if (!req.isPending) continue;
             final toMember = memberMap[req.toMemberId];
             final fromMember = memberMap[req.fromMemberId];
             if (toMember?.userId == uid && fromMember?.userId != uid) {
+              final fromBal =
+                  summary.netBalancesKurusByMemberId[req.fromMemberId] ?? 0;
+              final toBal =
+                  summary.netBalancesKurusByMemberId[req.toMemberId] ?? 0;
+              final openDebtKurus = [
+                fromBal < 0 ? -fromBal : 0,
+                toBal > 0 ? toBal : 0,
+              ].reduce((a, b) => a < b ? a : b);
+              final reqKurus = DebtSimplifier.toKurus(req.amount);
+              final isPartial = openDebtKurus > 0 && reqKurus < openDebtKurus;
               pending.add(
                 _PendingApprovalItem(
                   groupName: detail.group.name,
                   fromName: memberMap[req.fromMemberId]?.displayName ?? 'Üye',
                   request: req,
+                  isPartial: isPartial,
+                  remainingAfterKurus: openDebtKurus - reqKurus,
                 ),
               );
             }
@@ -199,7 +221,9 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        '${item.fromName} ödeme bildirdi',
+                                        item.isPartial
+                                            ? '${item.fromName} kısmi ödeme bildirdi'
+                                            : '${item.fromName} ödeme bildirdi',
                                         style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -218,7 +242,9 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  item.groupName,
+                                  item.isPartial
+                                      ? '${item.groupName} • Kalan borç: ${formatCurrency(DebtSimplifier.fromKurus(item.remainingAfterKurus))}'
+                                      : item.groupName,
                                   style: theme.textTheme.bodySmall,
                                 ),
                                 const SizedBox(height: 10),

@@ -901,21 +901,22 @@ class SupabaseOrtakRepository implements OrtakRepository {
     required String toMemberId,
     required double amount,
   }) async {
+    final amountKurus = DebtSimplifier.toKurus(amount);
+    if (amountKurus <= 0) {
+      throw const OrtakException(
+        'Ödeme tutarı sıfırdan büyük olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
     try {
-      final actor = await _currentDisplayName();
-      await _requireClient.from('settlement_requests').insert({
-        'group_id': groupId,
-        'from_member_id': fromMemberId,
-        'to_member_id': toMemberId,
-        'amount': amount,
-        'status': 'pending',
-      });
-      await _logActivity(
-        groupId: groupId,
-        actorName: actor,
-        actionType: 'settlement_requested',
-        description: '$actor ödeme yaptığını bildirdi (onay bekliyor).',
-        amount: amount,
+      await _rpc(
+        'create_settlement_request',
+        params: {
+          'p_group_id': groupId,
+          'p_from_member_id': fromMemberId,
+          'p_to_member_id': toMemberId,
+          'p_amount': DebtSimplifier.fromKurus(amountKurus),
+        },
       );
     } catch (error, stackTrace) {
       throw OrtakErrorMapper.map(

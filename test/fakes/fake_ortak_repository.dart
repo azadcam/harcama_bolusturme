@@ -947,7 +947,98 @@ class FakeOrtakRepository implements OrtakRepository {
     required String toMemberId,
     required double amount,
   }) async {
-    final me = profiles[_currentUserId!];
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    if (fromMemberId == toMemberId) {
+      throw const OrtakException(
+        'Kendinize ödeme talebi oluşturamazsınız.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final fromMember = members
+        .where((m) => m.groupId == groupId && m.id == fromMemberId)
+        .firstOrNull;
+    final toMember = members
+        .where((m) => m.groupId == groupId && m.id == toMemberId)
+        .firstOrNull;
+    if (fromMember == null || toMember == null) {
+      throw const OrtakException(
+        'Üye bu grupta bulunamadı.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+    if (fromMember.userId == null || fromMember.userId != uid) {
+      throw const OrtakException(
+        'Yalnızca kendi borcunuz için ödeme bildirimi oluşturabilirsiniz.',
+        type: OrtakErrorType.permission,
+      );
+    }
+
+    final amountKurus = DebtSimplifier.toKurus(amount);
+    if (amountKurus <= 0) {
+      throw const OrtakException(
+        'Ödeme tutarı sıfırdan büyük olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    final groupMembers = members.where((m) => m.groupId == groupId).toList();
+    final groupExpenses = expenses
+        .where((e) => e.groupId == groupId && !e.isDeleted)
+        .toList();
+    final expenseIds = groupExpenses.map((e) => e.id).toSet();
+    final groupSplits = splits
+        .where((s) => expenseIds.contains(s.expenseId))
+        .toList();
+    final summary = DebtSimplifier.simplify(
+      members: groupMembers,
+      expenses: groupExpenses,
+      splits: groupSplits,
+    );
+
+    final debtorBalKurus =
+        summary.netBalancesKurusByMemberId[fromMemberId] ?? 0;
+    final creditorBalKurus =
+        summary.netBalancesKurusByMemberId[toMemberId] ?? 0;
+    final debtorDebtKurus = debtorBalKurus < 0 ? -debtorBalKurus : 0;
+    final creditorCreditKurus = creditorBalKurus > 0 ? creditorBalKurus : 0;
+
+    final pendingFromKurus = settlementRequests
+        .where(
+          (r) =>
+              r.groupId == groupId &&
+              r.isPending &&
+              r.fromMemberId == fromMemberId,
+        )
+        .fold<int>(0, (sum, r) => sum + DebtSimplifier.toKurus(r.amount));
+    final pendingToKurus = settlementRequests
+        .where(
+          (r) =>
+              r.groupId == groupId && r.isPending && r.toMemberId == toMemberId,
+        )
+        .fold<int>(0, (sum, r) => sum + DebtSimplifier.toKurus(r.amount));
+
+    final remainingLimitKurus = [
+      debtorDebtKurus - pendingFromKurus,
+      creditorCreditKurus - pendingToKurus,
+    ].reduce((a, b) => a < b ? a : b);
+
+    if (remainingLimitKurus <= 0) {
+      throw const OrtakException(
+        'Aktif bir açık borç bulunmuyor.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (amountKurus > remainingLimitKurus) {
+      throw OrtakException(
+        'Ödeme tutarı kalan borç tutarından '
+        '(${DebtSimplifier.fromKurus(remainingLimitKurus).toStringAsFixed(2)} TL) büyük olamaz.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    final isPartial = amountKurus < remainingLimitKurus;
+    final me = profiles[uid];
     settlementRequests.insert(
       0,
       SettlementRequestInfo(
@@ -955,7 +1046,7 @@ class FakeOrtakRepository implements OrtakRepository {
         groupId: groupId,
         fromMemberId: fromMemberId,
         toMemberId: toMemberId,
-        amount: amount,
+        amount: DebtSimplifier.fromKurus(amountKurus),
         status: 'pending',
         createdAt: DateTime.now(),
       ),
@@ -967,8 +1058,10 @@ class FakeOrtakRepository implements OrtakRepository {
         groupId: groupId,
         actorName: me?.fullName ?? 'Üye',
         actionType: 'settlement_requested',
-        description: '${me?.fullName ?? 'Üye'} ödeme yaptığını bildirdi.',
-        amount: amount,
+        description: isPartial
+            ? '${me?.fullName ?? 'Üye'} kısmi ödeme yaptığını bildirdi (onay bekliyor).'
+            : '${me?.fullName ?? 'Üye'} ödeme yaptığını bildirdi.',
+        amount: DebtSimplifier.fromKurus(amountKurus),
         createdAt: DateTime.now(),
       ),
     );
@@ -1002,6 +1095,36 @@ class FakeOrtakRepository implements OrtakRepository {
       throw const OrtakException('Bu ödeme talebi zaten işleme alınmış.');
     }
 
+    final groupMembers = members
+        .where((m) => m.groupId == req.groupId)
+        .toList();
+    final groupExpenses = expenses
+        .where((e) => e.groupId == req.groupId && !e.isDeleted)
+        .toList();
+    final expenseIds = groupExpenses.map((e) => e.id).toSet();
+    final groupSplits = splits
+        .where((s) => expenseIds.contains(s.expenseId))
+        .toList();
+    final summary = DebtSimplifier.simplify(
+      members: groupMembers,
+      expenses: groupExpenses,
+      splits: groupSplits,
+    );
+    final debtorBal = summary.netBalancesKurusByMemberId[req.fromMemberId] ?? 0;
+    final creditorBal = summary.netBalancesKurusByMemberId[req.toMemberId] ?? 0;
+    final openDebtKurus = [
+      debtorBal < 0 ? -debtorBal : 0,
+      creditorBal > 0 ? creditorBal : 0,
+    ].reduce((a, b) => a < b ? a : b);
+    final reqKurus = DebtSimplifier.toKurus(req.amount);
+    if (reqKurus <= 0 || reqKurus > openDebtKurus) {
+      throw const OrtakException(
+        'Ödeme tutarı güncel kalan borçtan büyük olduğu için onaylanamıyor.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final isPartial = reqKurus < openDebtKurus;
+
     final expenseId = _nextId('e');
     expenses.insert(
       0,
@@ -1009,8 +1132,8 @@ class FakeOrtakRepository implements OrtakRepository {
         id: expenseId,
         groupId: req.groupId,
         payerMemberId: req.fromMemberId,
-        title: 'Borç Ödemesi',
-        totalAmount: req.amount,
+        title: isPartial ? 'Kısmi Borç Ödemesi' : 'Borç Ödemesi',
+        totalAmount: DebtSimplifier.fromKurus(reqKurus),
         category: ExpenseCategories.settlement,
         splitType: SplitType.custom,
         date: DateTime.now(),
@@ -1024,7 +1147,7 @@ class FakeOrtakRepository implements OrtakRepository {
         id: _nextId('s'),
         expenseId: expenseId,
         memberId: req.toMemberId,
-        shareAmount: req.amount,
+        shareAmount: DebtSimplifier.fromKurus(reqKurus),
       ),
     );
     settlementRequests[index] = SettlementRequestInfo(
@@ -1032,7 +1155,7 @@ class FakeOrtakRepository implements OrtakRepository {
       groupId: req.groupId,
       fromMemberId: req.fromMemberId,
       toMemberId: req.toMemberId,
-      amount: req.amount,
+      amount: DebtSimplifier.fromKurus(reqKurus),
       status: 'approved',
       createdAt: req.createdAt,
       resolvedAt: DateTime.now(),
@@ -1045,8 +1168,10 @@ class FakeOrtakRepository implements OrtakRepository {
         groupId: req.groupId,
         actorName: me?.fullName ?? 'Üye',
         actionType: 'settlement_approved',
-        description: '${me?.fullName ?? 'Üye'} ödeme talebini onayladı.',
-        amount: req.amount,
+        description: isPartial
+            ? '${me?.fullName ?? 'Üye'} kısmi ödeme talebini onayladı.'
+            : '${me?.fullName ?? 'Üye'} ödeme talebini onayladı.',
+        amount: DebtSimplifier.fromKurus(reqKurus),
         createdAt: DateTime.now(),
       ),
     );
