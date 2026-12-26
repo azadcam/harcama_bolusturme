@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -10,6 +9,7 @@ import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../services/iban_helper.dart';
 import '../theme/app_theme.dart';
+import 'iban_payment_card.dart';
 import 'status_badge.dart';
 
 class SharedSettlementView extends StatefulWidget {
@@ -526,10 +526,6 @@ class _IbanPaymentSheetState extends State<_IbanPaymentSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final creditorProfile = widget.creditorProfile;
-    final hasIban = creditorProfile?.hasIban ?? false;
-    final formattedIban = hasIban
-        ? IbanHelper.format(creditorProfile!.iban!)
-        : null;
     final errorText = _validationError;
     final enteredKurus = _enteredKurus ?? 0;
     final validPayKurus = errorText == null ? enteredKurus : 0;
@@ -634,101 +630,10 @@ class _IbanPaymentSheetState extends State<_IbanPaymentSheet> {
               ),
             ),
             const SizedBox(height: 14),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: hasIban
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            creditorProfile?.ibanHolderName ??
-                                creditorProfile!.fullName,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
-                          ),
-                          if (creditorProfile?.bankName != null) ...[
-                            const SizedBox(height: 2),
-                            Text(creditorProfile!.bankName!),
-                          ],
-                          const SizedBox(height: 8),
-                          SelectableText(
-                            formattedIban!,
-                            style: AppTheme.tabularStyle(
-                              const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            color: theme.colorScheme.error,
-                          ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Text(
-                              'Alacaklı henüz profilinde IBAN tanımlamamış. '
-                              'Ödemeyi elden veya başka bir yöntemle yaptıysanız '
-                              'aşağıdan onaya gönderebilirsiniz.',
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                if (hasIban) ...[
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: creditorProfile!.iban!),
-                        );
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('IBAN kopyalandı.')),
-                        );
-                      },
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      label: const Text("IBAN'ı Kopyala"),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: errorText != null
-                        ? null
-                        : () async {
-                            await Clipboard.setData(
-                              ClipboardData(
-                                text: DebtSimplifier.fromKurus(validPayKurus)
-                                    .toStringAsFixed(2)
-                                    .replaceAll('.', ','),
-                              ),
-                            );
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Tutar kopyalandı.'),
-                              ),
-                            );
-                          },
-                    icon: const Icon(Icons.payments_outlined, size: 18),
-                    label: const Text('Tutarı Kopyala'),
-                  ),
-                ),
-              ],
+            IbanPaymentCard(
+              creditorProfile: creditorProfile,
+              amountKurus: validPayKurus,
+              amountEnabled: errorText == null,
             ),
             const SizedBox(height: 14),
             FilledButton.icon(
