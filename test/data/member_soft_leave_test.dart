@@ -72,7 +72,7 @@ void main() {
         expect(detail.expenses, hasLength(2));
         expect(detail.splits, hasLength(3));
 
-        final summary = DebtSimplifier.simplifyShared(
+        final summary = DebtSimplifier.simplify(
           members: detail.members,
           expenses: detail.expenses,
           splits: detail.splits,

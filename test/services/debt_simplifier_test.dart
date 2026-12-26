@@ -1,36 +1,70 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harcama_bolusturme/models/expense.dart';
-import 'package:harcama_bolusturme/models/expense_split.dart';
-import 'package:harcama_bolusturme/models/member.dart';
+import 'package:harcama_bolusturme/models/shared_group.dart';
 import 'package:harcama_bolusturme/services/debt_simplifier.dart';
 
 void main() {
-  const ali = Member(id: 1, groupId: 1, name: 'Ali');
-  const ayse = Member(id: 2, groupId: 1, name: 'Ayşe');
-  const mehmet = Member(id: 3, groupId: 1, name: 'Mehmet');
-  const zeynep = Member(id: 4, groupId: 1, name: 'Zeynep');
-  final sampleDate = DateTime(2026, 12, 23);
+  final sampleDate = DateTime(2026, 12, 26);
+  final ali = SharedGroupMember(
+    id: 'm1',
+    groupId: 'g1',
+    userId: 'u1',
+    displayName: 'Ali',
+    joinedAt: sampleDate,
+  );
+  final ayse = SharedGroupMember(
+    id: 'm2',
+    groupId: 'g1',
+    userId: 'u2',
+    displayName: 'Ayşe',
+    joinedAt: sampleDate,
+  );
+  final mehmet = SharedGroupMember(
+    id: 'm3',
+    groupId: 'g1',
+    userId: 'u3',
+    displayName: 'Mehmet',
+    joinedAt: sampleDate,
+  );
+  final zeynep = SharedGroupMember(
+    id: 'm4',
+    groupId: 'g1',
+    userId: 'u4',
+    displayName: 'Zeynep',
+    joinedAt: sampleDate,
+  );
 
   group('DebtSimplifier', () {
     test('3 kisilik esit harcamada dogru transferleri uretir', () {
       final expenses = [
-        Expense(
-          id: 1,
-          groupId: 1,
-          payerId: ali.id!,
+        SharedExpense(
+          id: 'e1',
+          groupId: 'g1',
+          payerMemberId: ali.id,
           title: 'Market',
           totalAmount: 300,
           category: 'Market',
           date: sampleDate,
+          createdAt: sampleDate,
         ),
       ];
       final splits = [
-        ExpenseSplit(id: 1, expenseId: 1, memberId: ali.id!, shareAmount: 100),
-        ExpenseSplit(id: 2, expenseId: 1, memberId: ayse.id!, shareAmount: 100),
-        ExpenseSplit(
-          id: 3,
-          expenseId: 1,
-          memberId: mehmet.id!,
+        SharedExpenseSplit(
+          id: 's1',
+          expenseId: 'e1',
+          memberId: ali.id,
+          shareAmount: 100,
+        ),
+        SharedExpenseSplit(
+          id: 's2',
+          expenseId: 'e1',
+          memberId: ayse.id,
+          shareAmount: 100,
+        ),
+        SharedExpenseSplit(
+          id: 's3',
+          expenseId: 'e1',
+          memberId: mehmet.id,
           shareAmount: 100,
         ),
       ];
@@ -41,12 +75,12 @@ void main() {
         splits: splits,
       );
 
-      expect(summary.netBalances[ali], 200.0);
-      expect(summary.netBalances[ayse], -100.0);
-      expect(summary.netBalances[mehmet], -100.0);
+      expect(summary.netBalancesKurusByMemberId[ali.id], 20000);
+      expect(summary.netBalancesKurusByMemberId[ayse.id], -10000);
+      expect(summary.netBalancesKurusByMemberId[mehmet.id], -10000);
       expect(summary.transfers, [
-        const DebtTransfer(fromMember: ayse, toMember: ali, amount: 100.0),
-        const DebtTransfer(fromMember: mehmet, toMember: ali, amount: 100.0),
+        DebtTransfer(fromMember: ayse, toMember: ali, amount: 100.0),
+        DebtTransfer(fromMember: mehmet, toMember: ali, amount: 100.0),
       ]);
     });
 
@@ -55,50 +89,110 @@ void main() {
       () {
         final members = [ali, ayse, mehmet, zeynep];
         final expenses = [
-          Expense(
-            id: 1,
-            groupId: 1,
-            payerId: ali.id!,
+          SharedExpense(
+            id: 'e1',
+            groupId: 'g1',
+            payerMemberId: ali.id,
             title: 'Otel',
             totalAmount: 400,
             category: 'Diğer',
             date: sampleDate,
+            createdAt: sampleDate,
           ),
-          Expense(
-            id: 2,
-            groupId: 1,
-            payerId: ayse.id!,
+          SharedExpense(
+            id: 'e2',
+            groupId: 'g1',
+            payerMemberId: ayse.id,
             title: 'Akşam Yemeği',
             totalAmount: 200,
             category: 'Yemek',
             date: sampleDate,
+            createdAt: sampleDate,
           ),
-          Expense(
-            id: 3,
-            groupId: 1,
-            payerId: mehmet.id!,
+          SharedExpense(
+            id: 'e3',
+            groupId: 'g1',
+            payerMemberId: mehmet.id,
             title: 'Ulaşım',
             totalAmount: 120,
             category: 'Ulaşım',
             date: sampleDate,
+            createdAt: sampleDate,
           ),
         ];
         final splits = [
-          // Otel: herkes 100
-          ExpenseSplit(expenseId: 1, memberId: ali.id!, shareAmount: 100),
-          ExpenseSplit(expenseId: 1, memberId: ayse.id!, shareAmount: 100),
-          ExpenseSplit(expenseId: 1, memberId: mehmet.id!, shareAmount: 100),
-          ExpenseSplit(expenseId: 1, memberId: zeynep.id!, shareAmount: 100),
-          // Yemek: herkes 50
-          ExpenseSplit(expenseId: 2, memberId: ali.id!, shareAmount: 50),
-          ExpenseSplit(expenseId: 2, memberId: ayse.id!, shareAmount: 50),
-          ExpenseSplit(expenseId: 2, memberId: mehmet.id!, shareAmount: 50),
-          ExpenseSplit(expenseId: 2, memberId: zeynep.id!, shareAmount: 50),
-          // Ulaşım: herkes 30
-          ExpenseSplit(expenseId: 3, memberId: ali.id!, shareAmount: 30),
-          ExpenseSplit(expenseId: 3, memberId: ayse.id!, shareAmount: 30),
-          ExpenseSplit(expenseId: 3, memberId: mehmet.id!, shareAmount: 30),
-          ExpenseSplit(expenseId: 3, memberId: zeynep.id!, shareAmount: 30),
+          SharedExpenseSplit(
+            id: 's1',
+            expenseId: 'e1',
+            memberId: ali.id,
+            shareAmount: 100,
+          ),
+          SharedExpenseSplit(
+            id: 's2',
+            expenseId: 'e1',
+            memberId: ayse.id,
+            shareAmount: 100,
+          ),
+          SharedExpenseSplit(
+            id: 's3',
+            expenseId: 'e1',
+            memberId: mehmet.id,
+            shareAmount: 100,
+          ),
+          SharedExpenseSplit(
+            id: 's4',
+            expenseId: 'e1',
+            memberId: zeynep.id,
+            shareAmount: 100,
+          ),
+          SharedExpenseSplit(
+            id: 's5',
+            expenseId: 'e2',
+            memberId: ali.id,
+            shareAmount: 50,
+          ),
+          SharedExpenseSplit(
+            id: 's6',
+            expenseId: 'e2',
+            memberId: ayse.id,
+            shareAmount: 50,
+          ),
+          SharedExpenseSplit(
+            id: 's7',
+            expenseId: 'e2',
+            memberId: mehmet.id,
+            shareAmount: 50,
+          ),
+          SharedExpenseSplit(
+            id: 's8',
+            expenseId: 'e2',
+            memberId: zeynep.id,
+            shareAmount: 50,
+          ),
+          SharedExpenseSplit(
+            id: 's9',
+            expenseId: 'e3',
+            memberId: ali.id,
+            shareAmount: 30,
+          ),
+          SharedExpenseSplit(
+            id: 's10',
+            expenseId: 'e3',
+            memberId: ayse.id,
+            shareAmount: 30,
+          ),
+          SharedExpenseSplit(
+            id: 's11',
+            expenseId: 'e3',
+            memberId: mehmet.id,
+            shareAmount: 30,
+          ),
+          SharedExpenseSplit(
+            id: 's12',
+            expenseId: 'e3',
+            memberId: zeynep.id,
+            shareAmount: 30,
+          ),
         ];
 
         final summary = DebtSimplifier.simplify(
@@ -107,62 +201,77 @@ void main() {
           splits: splits,
         );
 
-        // Kişi başı toplam pay: 180
-        expect(summary.netBalances[ali], 220.0);
-        expect(summary.netBalances[ayse], 20.0);
-        expect(summary.netBalances[mehmet], -60.0);
-        expect(summary.netBalances[zeynep], -180.0);
-
-        // En fazla N-1 = 3 transfer
+        expect(summary.netBalancesKurusByMemberId[ali.id], 22000);
+        expect(summary.netBalancesKurusByMemberId[ayse.id], 2000);
+        expect(summary.netBalancesKurusByMemberId[mehmet.id], -6000);
+        expect(summary.netBalancesKurusByMemberId[zeynep.id], -18000);
         expect(summary.transfers.length, lessThanOrEqualTo(3));
 
-        // Transferler uygulandığında tüm bakiyeler sıfırlanmalı
-        final adjusted = Map<int, double>.from(summary.netBalancesByMemberId);
+        final adjusted = Map<String, int>.from(
+          summary.netBalancesKurusByMemberId,
+        );
         for (final t in summary.transfers) {
-          adjusted[t.fromMember.id!] = adjusted[t.fromMember.id!]! + t.amount;
-          adjusted[t.toMember.id!] = adjusted[t.toMember.id!]! - t.amount;
+          final amtKurus = DebtSimplifier.toKurus(t.amount);
+          adjusted[t.fromMember.id] = adjusted[t.fromMember.id]! + amtKurus;
+          adjusted[t.toMember.id] = adjusted[t.toMember.id]! - amtKurus;
         }
-        for (final balance in adjusted.values) {
-          expect(balance.abs(), lessThan(0.001));
-        }
+        expect(adjusted.values, everyElement(0));
       },
     );
 
     test('dongusel borcu sifira indirger', () {
       final members = [ali, ayse, mehmet];
       final expenses = [
-        Expense(
-          id: 1,
-          groupId: 1,
-          payerId: ali.id!,
+        SharedExpense(
+          id: 'e1',
+          groupId: 'g1',
+          payerMemberId: ali.id,
           title: 'A->B',
           totalAmount: 100,
           category: 'Diğer',
           date: sampleDate,
+          createdAt: sampleDate,
         ),
-        Expense(
-          id: 2,
-          groupId: 1,
-          payerId: ayse.id!,
+        SharedExpense(
+          id: 'e2',
+          groupId: 'g1',
+          payerMemberId: ayse.id,
           title: 'B->C',
           totalAmount: 100,
           category: 'Diğer',
           date: sampleDate,
+          createdAt: sampleDate,
         ),
-        Expense(
-          id: 3,
-          groupId: 1,
-          payerId: mehmet.id!,
+        SharedExpense(
+          id: 'e3',
+          groupId: 'g1',
+          payerMemberId: mehmet.id,
           title: 'C->A',
           totalAmount: 100,
           category: 'Diğer',
           date: sampleDate,
+          createdAt: sampleDate,
         ),
       ];
       final splits = [
-        ExpenseSplit(expenseId: 1, memberId: ayse.id!, shareAmount: 100),
-        ExpenseSplit(expenseId: 2, memberId: mehmet.id!, shareAmount: 100),
-        ExpenseSplit(expenseId: 3, memberId: ali.id!, shareAmount: 100),
+        SharedExpenseSplit(
+          id: 's1',
+          expenseId: 'e1',
+          memberId: ayse.id,
+          shareAmount: 100,
+        ),
+        SharedExpenseSplit(
+          id: 's2',
+          expenseId: 'e2',
+          memberId: mehmet.id,
+          shareAmount: 100,
+        ),
+        SharedExpenseSplit(
+          id: 's3',
+          expenseId: 'e3',
+          memberId: ali.id,
+          shareAmount: 100,
+        ),
       ];
 
       final summary = DebtSimplifier.simplify(
@@ -171,7 +280,7 @@ void main() {
         splits: splits,
       );
 
-      expect(summary.netBalances.values, everyElement(0.0));
+      expect(summary.netBalancesKurusByMemberId.values, everyElement(0));
       expect(summary.transfers, isEmpty);
     });
 
@@ -185,132 +294,151 @@ void main() {
       expect(sumKurus, 10000);
 
       final expenses = [
-        Expense(
-          id: 1,
-          groupId: 1,
-          payerId: ali.id!,
+        SharedExpense(
+          id: 'e1',
+          groupId: 'g1',
+          payerMemberId: ali.id,
           title: 'Fatura',
           totalAmount: 100,
           category: 'Fatura',
           date: sampleDate,
+          createdAt: sampleDate,
         ),
       ];
 
-      // Tam dağıtım ile kontrol
       final exactSummary = DebtSimplifier.simplify(
         members: [ali, ayse, mehmet],
         expenses: expenses,
         splits: [
-          ExpenseSplit(expenseId: 1, memberId: ali.id!, shareAmount: shares[0]),
-          ExpenseSplit(
-            expenseId: 1,
-            memberId: ayse.id!,
+          SharedExpenseSplit(
+            id: 's1',
+            expenseId: 'e1',
+            memberId: ali.id,
+            shareAmount: shares[0],
+          ),
+          SharedExpenseSplit(
+            id: 's2',
+            expenseId: 'e1',
+            memberId: ayse.id,
             shareAmount: shares[1],
           ),
-          ExpenseSplit(
-            expenseId: 1,
-            memberId: mehmet.id!,
+          SharedExpenseSplit(
+            id: 's3',
+            expenseId: 'e1',
+            memberId: mehmet.id,
             shareAmount: shares[2],
           ),
         ],
       );
-      expect(exactSummary.netBalances[ali], 66.66);
-      expect(exactSummary.netBalances[ayse], -33.33);
-      expect(exactSummary.netBalances[mehmet], -33.33);
+      expect(exactSummary.netBalancesKurusByMemberId[ali.id], 6666);
+      expect(exactSummary.netBalancesKurusByMemberId[ayse.id], -3333);
+      expect(exactSummary.netBalancesKurusByMemberId[mehmet.id], -3333);
       expect(exactSummary.transfers, hasLength(2));
-
-      // Dışarıdan 1 kuruş eksik gelen (33.33 x 3 = 99.99) paylarda da temiz sonlanır
-      final truncatedSummary = DebtSimplifier.simplify(
-        members: [ali, ayse, mehmet],
-        expenses: expenses,
-        splits: [
-          ExpenseSplit(expenseId: 1, memberId: ali.id!, shareAmount: 33.33),
-          ExpenseSplit(expenseId: 1, memberId: ayse.id!, shareAmount: 33.33),
-          ExpenseSplit(expenseId: 1, memberId: mehmet.id!, shareAmount: 33.33),
-        ],
-      );
-      expect(truncatedSummary.transfers, [
-        const DebtTransfer(fromMember: ayse, toMember: ali, amount: 33.33),
-        const DebtTransfer(fromMember: mehmet, toMember: ali, amount: 33.33),
-      ]);
     });
 
     test('kismi ve tam mahsuplasma bakiyeyi dogru gunceller', () {
-      final baseExpense = Expense(
-        id: 1,
-        groupId: 1,
-        payerId: ali.id!,
+      final baseExpense = SharedExpense(
+        id: 'e1',
+        groupId: 'g1',
+        payerMemberId: ali.id,
         title: 'Market',
         totalAmount: 200,
         category: 'Market',
         date: sampleDate,
+        createdAt: sampleDate,
       );
       final baseSplits = [
-        ExpenseSplit(expenseId: 1, memberId: ali.id!, shareAmount: 100),
-        ExpenseSplit(expenseId: 1, memberId: ayse.id!, shareAmount: 100),
+        SharedExpenseSplit(
+          id: 's1',
+          expenseId: 'e1',
+          memberId: ali.id,
+          shareAmount: 100,
+        ),
+        SharedExpenseSplit(
+          id: 's2',
+          expenseId: 'e1',
+          memberId: ayse.id,
+          shareAmount: 100,
+        ),
       ];
 
-      // Kısmi mahsuplaşma: Ayşe -> Ali 40 TL ödedi
       final partialSummary = DebtSimplifier.simplify(
         members: [ali, ayse],
         expenses: [
           baseExpense,
-          Expense(
-            id: 2,
-            groupId: 1,
-            payerId: ayse.id!,
+          SharedExpense(
+            id: 'e2',
+            groupId: 'g1',
+            payerMemberId: ayse.id,
             title: 'Borç Ödemesi',
             totalAmount: 40,
             category: ExpenseCategories.settlement,
             date: sampleDate,
             isSettlement: true,
+            createdAt: sampleDate,
           ),
         ],
         splits: [
           ...baseSplits,
-          ExpenseSplit(expenseId: 2, memberId: ali.id!, shareAmount: 40),
+          SharedExpenseSplit(
+            id: 's3',
+            expenseId: 'e2',
+            memberId: ali.id,
+            shareAmount: 40,
+          ),
         ],
       );
-      expect(partialSummary.netBalances[ali], 60.0);
-      expect(partialSummary.netBalances[ayse], -60.0);
+      expect(partialSummary.netBalancesKurusByMemberId[ali.id], 6000);
+      expect(partialSummary.netBalancesKurusByMemberId[ayse.id], -6000);
       expect(partialSummary.transfers, [
-        const DebtTransfer(fromMember: ayse, toMember: ali, amount: 60.0),
+        DebtTransfer(fromMember: ayse, toMember: ali, amount: 60.0),
       ]);
 
-      // Kalan 60 TL ödendiğinde borç sıfırlanır
       final fullSummary = DebtSimplifier.simplify(
         members: [ali, ayse],
         expenses: [
           baseExpense,
-          Expense(
-            id: 2,
-            groupId: 1,
-            payerId: ayse.id!,
+          SharedExpense(
+            id: 'e2',
+            groupId: 'g1',
+            payerMemberId: ayse.id,
             title: 'Borç Ödemesi',
             totalAmount: 40,
             category: ExpenseCategories.settlement,
             date: sampleDate,
             isSettlement: true,
+            createdAt: sampleDate,
           ),
-          Expense(
-            id: 3,
-            groupId: 1,
-            payerId: ayse.id!,
+          SharedExpense(
+            id: 'e3',
+            groupId: 'g1',
+            payerMemberId: ayse.id,
             title: 'Borç Ödemesi',
             totalAmount: 60,
             category: ExpenseCategories.settlement,
             date: sampleDate,
             isSettlement: true,
+            createdAt: sampleDate,
           ),
         ],
         splits: [
           ...baseSplits,
-          ExpenseSplit(expenseId: 2, memberId: ali.id!, shareAmount: 40),
-          ExpenseSplit(expenseId: 3, memberId: ali.id!, shareAmount: 60),
+          SharedExpenseSplit(
+            id: 's3',
+            expenseId: 'e2',
+            memberId: ali.id,
+            shareAmount: 40,
+          ),
+          SharedExpenseSplit(
+            id: 's4',
+            expenseId: 'e3',
+            memberId: ali.id,
+            shareAmount: 60,
+          ),
         ],
       );
-      expect(fullSummary.netBalances[ali], 0.0);
-      expect(fullSummary.netBalances[ayse], 0.0);
+      expect(fullSummary.netBalancesKurusByMemberId[ali.id], 0);
+      expect(fullSummary.netBalancesKurusByMemberId[ayse.id], 0);
       expect(fullSummary.transfers, isEmpty);
     });
 
@@ -320,28 +448,34 @@ void main() {
         expenses: const [],
         splits: const [],
       );
-      expect(emptySummary.netBalances[ali], 0.0);
-      expect(emptySummary.netBalances[ayse], 0.0);
+      expect(emptySummary.netBalancesKurusByMemberId[ali.id], 0);
+      expect(emptySummary.netBalancesKurusByMemberId[ayse.id], 0);
       expect(emptySummary.transfers, isEmpty);
 
       final singleSummary = DebtSimplifier.simplify(
         members: [ali],
         expenses: [
-          Expense(
-            id: 1,
-            groupId: 1,
-            payerId: ali.id!,
+          SharedExpense(
+            id: 'e1',
+            groupId: 'g1',
+            payerMemberId: ali.id,
             title: 'Kişisel',
             totalAmount: 50,
             category: 'Diğer',
             date: sampleDate,
+            createdAt: sampleDate,
           ),
         ],
         splits: [
-          ExpenseSplit(expenseId: 1, memberId: ali.id!, shareAmount: 50),
+          SharedExpenseSplit(
+            id: 's1',
+            expenseId: 'e1',
+            memberId: ali.id,
+            shareAmount: 50,
+          ),
         ],
       );
-      expect(singleSummary.netBalances[ali], 0.0);
+      expect(singleSummary.netBalancesKurusByMemberId[ali.id], 0);
       expect(singleSummary.transfers, isEmpty);
     });
   });

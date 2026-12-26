@@ -8,6 +8,11 @@
   - E-posta/şifre ile kayıt ve giriş, kayıt sırasında otomatik benzersiz `user_code` (`ORT-XXXX`) üretimi.
   - Sıkı Row Level Security (RLS) politikaları sayesinde IBAN, banka adı ve hesap sahibi bilgileri **yalnızca kullanıcının kendisine ve ortak grupta bulunduğu kişilere** görünür.
   - Güvenli `search_user_by_code` ve `get_my_friends` RPC fonksiyonları yabancı aramalarda yalnızca ad ve kullanıcı kodu döndürür.
+- **Atomik İşlemler, Sıfır Toplam Değişmezi ve Güvenli Ödeme Onayı:**
+  - Harcama + pay yazımı (`create_expense_with_splits`), ödeme onayı (`approve_settlement_request`), ödeme reddi (`reject_settlement_request`) ve üye ayrılma (`leave_or_remove_group_member`) işlemleri tek PostgreSQL transaction'ında RPC olarak çalışır.
+  - Ödeme taleplerini yalnızca alacaklı üye onaylayabilir veya reddedebilir; çift onay atomik durum geçişiyle engellenir.
+  - Tüm parasal hesaplar istemcide tam sayı kuruş (`int`), veritabanında `numeric(12,2)` ile yapılır; `DEFERRABLE INITIALLY DEFERRED` constraint trigger ile pay toplamının harcama tutarına tam eşitliği zorunludur.
+  - Grup üyeleri fiziksel silinmez; bakiyesi kuruş bazında 0 ise `left_at` ile soft leave uygulanır ve geçmiş harcamalar `ON DELETE RESTRICT` ile korunur.
 - **Modern Fintech Arayüzü ve 5'li Alt Gezinme Çubuğu:**
   - Aydınlık (`#F7F8FA`, ince çerçeveli beyaz kartlar, `#0F766E` zümrüt yeşili) ve karanlık mod (`shared_preferences` ile kalıcı), tutarlarda `FontFeature.tabularFigures()`.
   - Sekmeler: **Gruplar**, **Akış**, ortada **`+` Hızlı Harcama Ekle**, **Arkadaşlar** ve **Profil**.
@@ -15,12 +20,12 @@
   - Tüm aktif gruplar üzerinden **Genel Durum** (toplam alacak, borç ve net bakiye) özeti.
   - Aktif / Arşivlenmiş filtreleme, 6 haneli davet kodu + QR kod paylaşımı, arkadaşlardan tek dokunuşla seçim ve uygulamasız **misafir üye** desteği.
   - Supabase Realtime ile harcama, üye ve ödeme taleplerinin anlık güncellenmesi.
-- **3 Dokunuşta Harcama Ekleme, Gelişmiş Bölüştürme ve OCR:**
-  - Büyük puntolu tutar alanı, yatay kategori seçici, **Eşit | Özel Tutar | Yüzde (%)** bölüştürme (`DebtSimplifier` kuruş tabanlı hesaplama).
+- **3 Dokunuşta Harcama Ekleme, Gelişmiş Bölüştürme ve Cihaz İçi OCR:**
+  - Büyük puntolu tutar alanı, yatay kategori seçici, **Eşit | Özel Tutar | Yüzde (%)** bölüştürme ve canlı kalan tutar/yüzde doğrulaması (kalan 0 değilken kaydet pasiftir).
   - Cihaz içi `google_mlkit_text_recognition` + Türkçe `ReceiptParser` ile kamera/galeriden fiş tarama; görseller Supabase Storage (`receipts` private bucket) içinde yalnızca grup üyelerine açık saklanır.
-- **IBAN Ödeme Paneli ve İki Aşamalı Ödeme Onayı:**
+- **IBAN Ödeme Paneli, KVKK Açık Rıza ve Veri Dışa Aktarımı:**
+  - Kayıt sırasında KVKK aydınlatma metni onayı, IBAN kaydında/değişikliğinde açık rıza onayı ve Profil ekranından **Verilerimi JSON Olarak Dışa Aktar** desteği.
   - Borçlu satırda **Öde** → banka, hesap sahibi, 4'lü blok IBAN, tek tıkla kopyalama ve **Ödemeyi Yaptım (Onaya Gönder)**.
-  - Alacaklı **Akış** veya **Hesaplaşma** ekranından **Onayla** dediğinde `is_settlement = true` kaydı oluşur ve geçmiş silinmeden borç sıfırlanır; **Reddet** talebi kapatır.
   - Alacaklı satırda **`share_plus` ile "Hatırlat"** (hazır Türkçe mesaj + IBAN paylaşımı).
 - **Gelişmiş İstatistikler (`fl_chart`):**
   - **Bu Ay Kendi Toplam Payın** özet kartı, kategori bazlı pasta grafik ve kişi bazlı ödeme sütun grafiği (mahsuplaşma kayıtları hariç).
@@ -30,26 +35,38 @@
 ```text
 lib/
 ├── main.dart                # Supabase başlatma, hata yakalama ve tema bağlantısı
+├── constants/               # privacy_texts.dart (KVKK aydınlatma ve IBAN rıza metinleri)
 ├── theme/app_theme.dart     # Fintech aydınlık/karanlık tasarım sistemi
-├── models/                  # Domain modelleri (profil, arkadaş, grup, harcama, talep, log)
-├── data/                    # OrtakRepository soyutlaması, SupabaseOrtakRepository ve yerel DatabaseHelper
-├── services/                # DebtSimplifier, ReceiptParser, OcrService, StatsCalculator, IbanHelper, ThemeController
+├── models/                  # Domain modelleri (profil, arkadaş, grup, harcama, kategori, talep, log)
+├── data/                    # OrtakRepository soyutlaması ve SupabaseOrtakRepository
+├── services/                # DebtSimplifier, StatsCalculator, ReceiptParser, OcrService, IbanHelper, ThemeController, UserDataExportService
 ├── screens/                 # Auth, HomeShell, Gruplar, Grup Detay, Harcama Ekle, Akış, Arkadaşlar, Profil, İstatistik
-└── widgets/                 # Settlement görünümü, IBAN ödeme paneli, fiş görüntüleyici, iskelet yükleme/avatar
-supabase/schema.sql          # Tek seferde çalıştırılabilir PostgreSQL şeması, trigger, RPC, RLS ve Storage politikaları
+└── widgets/                 # SharedSettlementView, IBAN ödeme paneli, fiş görüntüleyici, iskelet yükleme/avatar
+supabase/
+├── schema.sql               # Temel PostgreSQL şeması, trigger, RPC, RLS ve Storage politikaları
+└── migrations/
+    ├── 001_d2_atomic_rpcs.sql
+    ├── 002_d5_settlement_security.sql
+    ├── 003_d3_split_sum_constraint.sql
+    └── 004_d1_member_soft_leave.sql
 ```
 
 ## Kurulum (Supabase + Yerel Geliştirme)
 
-1. `supabase/schema.sql` dosyasını Supabase SQL Editor içinde tek seferde çalıştırın.
-2. Proje kökünde (git tarafından yok sayılan) `dart_defines.json` dosyası oluşturun:
+1. `supabase/schema.sql` dosyasını Supabase SQL Editor içinde çalıştırın.
+2. Ardından `supabase/migrations/` altındaki dosyaları sırasıyla çalıştırın:
+   1. `supabase/migrations/001_d2_atomic_rpcs.sql`
+   2. `supabase/migrations/002_d5_settlement_security.sql`
+   3. `supabase/migrations/003_d3_split_sum_constraint.sql`
+   4. `supabase/migrations/004_d1_member_soft_leave.sql`
+3. Proje kökünde (git tarafından yok sayılan) `dart_defines.json` dosyası oluşturun:
    ```json
    {
      "SUPABASE_URL": "<proje-supabase-url>",
      "SUPABASE_ANON_KEY": "<proje-publishable-key>"
    }
    ```
-3. Bağımlılıkları yükleyip çalıştırın:
+4. Bağımlılıkları yükleyip çalıştırın:
    ```bash
    flutter pub get
    flutter run --dart-define-from-file=dart_defines.json
@@ -57,10 +74,10 @@ supabase/schema.sql          # Tek seferde çalıştırılabilir PostgreSQL şem
 
 ## Test ve CI/CD
 
-Tüm birim ve widget testleri `FakeOrtakRepository` ve bellek içi SQLite (`sqflite_common_ffi`) ile **%100 internetsiz** çalışır:
+Tüm birim ve widget testleri `FakeOrtakRepository` ile **%100 internetsiz** çalışır:
 
 ```bash
-dart format .
+dart format --set-exit-if-changed .
 flutter analyze
 flutter test
 ```

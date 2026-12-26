@@ -55,7 +55,7 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
     if (uid == null) return 0;
     final myMember = data.members.where((m) => m.userId == uid).firstOrNull;
     if (myMember == null) return 0;
-    final summary = DebtSimplifier.simplifyShared(
+    final summary = DebtSimplifier.simplify(
       members: data.members,
       expenses: data.expenses,
       splits: data.splits,

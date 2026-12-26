@@ -1,8 +1,5 @@
 import 'dart:math' as math;
 
-import '../models/expense.dart';
-import '../models/expense_split.dart';
-import '../models/member.dart';
 import '../models/shared_group.dart';
 
 class DebtTransfer {
@@ -12,8 +9,8 @@ class DebtTransfer {
     required this.amount,
   });
 
-  final Member fromMember;
-  final Member toMember;
+  final SharedGroupMember fromMember;
+  final SharedGroupMember toMember;
   final double amount;
 
   @override
@@ -31,18 +28,20 @@ class DebtTransfer {
 
   @override
   String toString() =>
-      'DebtTransfer(${fromMember.name} -> ${toMember.name}: ${amount.toStringAsFixed(2)})';
+      'DebtTransfer(${fromMember.displayName} -> ${toMember.displayName}: ${amount.toStringAsFixed(2)})';
 }
 
 class DebtSummary {
   const DebtSummary({
     required this.netBalances,
     required this.netBalancesByMemberId,
+    required this.netBalancesKurusByMemberId,
     required this.transfers,
   });
 
-  final Map<Member, double> netBalances;
-  final Map<int, double> netBalancesByMemberId;
+  final Map<SharedGroupMember, double> netBalances;
+  final Map<String, double> netBalancesByMemberId;
+  final Map<String, int> netBalancesKurusByMemberId;
   final List<DebtTransfer> transfers;
 }
 
@@ -132,9 +131,10 @@ class DebtSimplifier {
     return kurusShares.map(fromKurus).toList();
   }
 
-  /// Ortak v2.0 için UUID tabanlı üyeler, harcamalar ve paylar üzerinde
-  /// aynı kuruş tabanlı Greedy Net Balance motorunu çalıştırır.
-  static SharedDebtSummary simplifyShared({
+  /// Kuruş (`int`) tabanlı Greedy Net Balance borç sadeleştirme motoru.
+  /// Yuvarlama artıkları nedeniyle sonsuz döngü oluşması imkansızdır ve işlem
+  /// en fazla N-1 transferde sonlanır.
+  static DebtSummary simplify({
     required List<SharedGroupMember> members,
     required List<SharedExpense> expenses,
     required List<SharedExpenseSplit> splits,
@@ -158,8 +158,8 @@ class DebtSimplifier {
     final netBalances = <SharedGroupMember, double>{};
     final netBalancesByMemberId = <String, double>{};
     final netBalancesKurusByMemberId = <String, int>{};
-    final creditors = <_SharedBalanceEntry>[];
-    final debtors = <_SharedBalanceEntry>[];
+    final creditors = <_BalanceEntry>[];
+    final debtors = <_BalanceEntry>[];
 
     for (final member in members) {
       final kurus = balanceKurus[member.id] ?? 0;
@@ -167,101 +167,6 @@ class DebtSimplifier {
       netBalances[member] = amount;
       netBalancesByMemberId[member.id] = amount;
       netBalancesKurusByMemberId[member.id] = kurus;
-
-      if (kurus > 0) {
-        creditors.add(_SharedBalanceEntry(member: member, kurus: kurus));
-      } else if (kurus < 0) {
-        debtors.add(_SharedBalanceEntry(member: member, kurus: -kurus));
-      }
-    }
-
-    creditors.sort((a, b) {
-      final diff = b.kurus.compareTo(a.kurus);
-      return diff != 0 ? diff : a.member.id.compareTo(b.member.id);
-    });
-    debtors.sort((a, b) {
-      final diff = b.kurus.compareTo(a.kurus);
-      return diff != 0 ? diff : a.member.id.compareTo(b.member.id);
-    });
-
-    final transfers = <SharedDebtTransfer>[];
-    var ci = 0;
-    var di = 0;
-    while (ci < creditors.length && di < debtors.length) {
-      final creditor = creditors[ci];
-      final debtor = debtors[di];
-      final transferKurus = math.min(creditor.kurus, debtor.kurus);
-      if (transferKurus >= 1) {
-        transfers.add(
-          SharedDebtTransfer(
-            fromMember: debtor.member,
-            toMember: creditor.member,
-            amount: fromKurus(transferKurus),
-          ),
-        );
-      }
-      creditor.kurus -= transferKurus;
-      debtor.kurus -= transferKurus;
-      if (creditor.kurus == 0) ci++;
-      if (debtor.kurus == 0) di++;
-    }
-
-    return SharedDebtSummary(
-      netBalances: netBalances,
-      netBalancesByMemberId: netBalancesByMemberId,
-      netBalancesKurusByMemberId: netBalancesKurusByMemberId,
-      transfers: transfers,
-    );
-  }
-
-  /// Greedy Net Balance algoritması ile kişi bazlı net bakiyeleri ve
-  /// en az sayıda borç kapatma transfer önerisini hesaplar.
-  ///
-  /// Tüm hesaplamalar kuruş (int) üzerinden yapılır; yuvarlama artıkları
-  /// nedeniyle sonsuz döngü oluşması imkansızdır ve işlem en fazla N-1
-  /// transferde sonlanır.
-  static DebtSummary simplify({
-    required List<Member> members,
-    required List<Expense> expenses,
-    required List<ExpenseSplit> splits,
-  }) {
-    final balanceKurusById = <int, int>{};
-    final memberById = <int, Member>{};
-
-    for (final member in members) {
-      final id = member.id;
-      if (id != null) {
-        memberById[id] = member;
-        balanceKurusById[id] = 0;
-      }
-    }
-
-    for (final expense in expenses) {
-      if (balanceKurusById.containsKey(expense.payerId)) {
-        balanceKurusById[expense.payerId] =
-            balanceKurusById[expense.payerId]! + toKurus(expense.totalAmount);
-      }
-    }
-
-    for (final split in splits) {
-      if (balanceKurusById.containsKey(split.memberId)) {
-        balanceKurusById[split.memberId] =
-            balanceKurusById[split.memberId]! - toKurus(split.shareAmount);
-      }
-    }
-
-    final netBalances = <Member, double>{};
-    final netBalancesByMemberId = <int, double>{};
-    final creditors = <_BalanceEntry>[];
-    final debtors = <_BalanceEntry>[];
-
-    for (final member in members) {
-      final id = member.id;
-      if (id == null) continue;
-      final kurus = balanceKurusById[id] ?? 0;
-      final amount = kurus == 0 ? 0.0 : fromKurus(kurus);
-      netBalances[member] = amount;
-      netBalancesByMemberId[id] = amount;
 
       if (kurus > 0) {
         creditors.add(_BalanceEntry(member: member, kurus: kurus));
@@ -276,12 +181,10 @@ class DebtSimplifier {
     final transfers = <DebtTransfer>[];
     var creditorIndex = 0;
     var debtorIndex = 0;
-
     while (creditorIndex < creditors.length && debtorIndex < debtors.length) {
       final creditor = creditors[creditorIndex];
       final debtor = debtors[debtorIndex];
       final transferKurus = math.min(creditor.kurus, debtor.kurus);
-
       if (transferKurus >= 1) {
         transfers.add(
           DebtTransfer(
@@ -291,67 +194,28 @@ class DebtSimplifier {
           ),
         );
       }
-
       creditor.kurus -= transferKurus;
       debtor.kurus -= transferKurus;
-
-      if (creditor.kurus == 0) {
-        creditorIndex++;
-      }
-      if (debtor.kurus == 0) {
-        debtorIndex++;
-      }
+      if (creditor.kurus == 0) creditorIndex++;
+      if (debtor.kurus == 0) debtorIndex++;
     }
 
     return DebtSummary(
       netBalances: netBalances,
       netBalancesByMemberId: netBalancesByMemberId,
+      netBalancesKurusByMemberId: netBalancesKurusByMemberId,
       transfers: transfers,
     );
   }
 
   static int _compareEntriesDesc(_BalanceEntry a, _BalanceEntry b) {
-    final amountDiff = b.kurus.compareTo(a.kurus);
-    if (amountDiff != 0) return amountDiff;
-    return (a.member.id ?? 0).compareTo(b.member.id ?? 0);
+    final diff = b.kurus.compareTo(a.kurus);
+    return diff != 0 ? diff : a.member.id.compareTo(b.member.id);
   }
 }
 
 class _BalanceEntry {
   _BalanceEntry({required this.member, required this.kurus});
-
-  final Member member;
-  int kurus;
-}
-
-class SharedDebtTransfer {
-  const SharedDebtTransfer({
-    required this.fromMember,
-    required this.toMember,
-    required this.amount,
-  });
-
-  final SharedGroupMember fromMember;
-  final SharedGroupMember toMember;
-  final double amount;
-}
-
-class SharedDebtSummary {
-  const SharedDebtSummary({
-    required this.netBalances,
-    required this.netBalancesByMemberId,
-    required this.netBalancesKurusByMemberId,
-    required this.transfers,
-  });
-
-  final Map<SharedGroupMember, double> netBalances;
-  final Map<String, double> netBalancesByMemberId;
-  final Map<String, int> netBalancesKurusByMemberId;
-  final List<SharedDebtTransfer> transfers;
-}
-
-class _SharedBalanceEntry {
-  _SharedBalanceEntry({required this.member, required this.kurus});
 
   final SharedGroupMember member;
   int kurus;

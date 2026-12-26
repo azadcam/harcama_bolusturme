@@ -292,7 +292,7 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     final data = _data;
     if (data == null) return;
     final archiving = !data.group.isArchived;
-    final summary = DebtSimplifier.simplifyShared(
+    final summary = DebtSimplifier.simplify(
       members: data.members,
       expenses: data.expenses,
       splits: data.splits,

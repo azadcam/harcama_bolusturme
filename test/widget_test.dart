@@ -1,69 +1,34 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:harcama_bolusturme/data/database_helper.dart';
 import 'package:harcama_bolusturme/main.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:harcama_bolusturme/services/theme_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> _pumpUntilFound(
-  WidgetTester tester,
-  Finder finder, {
-  int maxAttempts = 50,
-}) async {
-  for (var i = 0; i < maxAttempts; i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump();
-    if (finder.evaluate().isNotEmpty) return;
-  }
-  await tester.pump();
-}
+import 'fakes/fake_ortak_repository.dart';
 
 void main() {
-  sqfliteFfiInit();
-
-  late DatabaseHelper dbHelper;
-
   setUp(() {
-    dbHelper = DatabaseHelper.custom(
-      databaseFactory: databaseFactoryFfi,
-      dbPath: inMemoryDatabasePath,
-    );
+    SharedPreferences.setMockInitialValues({});
   });
 
-  tearDown(() async {
-    await dbHelper.close();
-  });
-
-  testWidgets('Bos durum, grup olusturma ve grup detay sekmeleri calisir', (
+  testWidgets('Ortak v2 ana kabuk, grup listesi ve detay sekmeleri calisir', (
     tester,
   ) async {
-    await tester.pumpWidget(HarcamaBolusturmeApp(databaseHelper: dbHelper));
-    await _pumpUntilFound(tester, find.text('Henüz grup yok'));
+    final repo = FakeOrtakRepository(signedInInitially: true);
+    repo.seedSampleGroup(groupId: 'g1', name: 'Ev Arkadaşları');
 
-    expect(find.text('Harcama Bölüştürme'), findsOneWidget);
-    expect(find.text('Henüz grup yok'), findsOneWidget);
-
-    await tester.tap(find.text('Yeni Grup'));
+    await tester.pumpWidget(
+      HarcamaBolusturmeApp(
+        repository: repo,
+        themeController: ThemeController(),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Grup Adı'),
-      'Ev Arkadaşları',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Üyeler (virgülle ayırın)'),
-      'Ali, Ayşe',
-    );
-    await tester.tap(find.text('Oluştur'));
-    await _pumpUntilFound(tester, find.textContaining('2 üye'));
-    await tester.pumpAndSettle();
-
+    expect(find.text('Ortak'), findsOneWidget);
+    expect(find.text('Genel Durum'), findsOneWidget);
     expect(find.text('Ev Arkadaşları'), findsOneWidget);
-    expect(find.textContaining('2 üye'), findsOneWidget);
 
     await tester.tap(find.text('Ev Arkadaşları'));
-    await _pumpUntilFound(tester, find.text('Henüz harcama eklenmedi.'));
     await tester.pumpAndSettle();
 
     expect(find.text('Harcamalar'), findsOneWidget);

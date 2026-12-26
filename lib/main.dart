@@ -2,11 +2,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'data/database_helper.dart';
 import 'data/ortak_repository.dart';
 import 'data/supabase_ortak_repository.dart';
 import 'screens/auth_screen.dart';
-import 'screens/groups_screen.dart';
 import 'screens/home_shell.dart';
 import 'services/supabase_config.dart';
 import 'services/theme_controller.dart';
@@ -82,12 +80,10 @@ Future<void> main() async {
 class HarcamaBolusturmeApp extends StatefulWidget {
   const HarcamaBolusturmeApp({
     super.key,
-    this.databaseHelper,
     this.repository,
     this.themeController,
   });
 
-  final DatabaseHelper? databaseHelper;
   final OrtakRepository? repository;
   final ThemeController? themeController;
 
@@ -125,9 +121,7 @@ class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
           themeMode: _themeController.themeMode,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
-          home: widget.databaseHelper != null
-              ? GroupsScreen(databaseHelper: widget.databaseHelper)
-              : repo == null
+          home: repo == null
               ? const _MissingConfigScreen()
               : _isSignedIn
               ? HomeShell(
