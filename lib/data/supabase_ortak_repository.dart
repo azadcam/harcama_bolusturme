@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/activity_log.dart';
+import '../models/expense_history.dart';
 import '../models/friendship.dart';
 import '../models/settlement_request.dart';
 import '../models/shared_group.dart';
@@ -401,6 +402,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
           .map((row) => SettlementRequest.fromMap(row).toInfo())
           .toList();
 
+      final historyRows = await _requireClient
+          .from('expense_history')
+          .select()
+          .eq('group_id', groupId)
+          .order('changed_at', ascending: false);
+      final history = historyRows.map(ExpenseHistoryEntry.fromMap).toList();
+
       final userIds = members
           .map((m) => m.userId)
           .whereType<String>()
@@ -425,6 +433,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
         splits: splits,
         settlementRequests: requests,
         memberProfiles: profiles,
+        expenseHistory: history,
       );
     } catch (error, stackTrace) {
       throw OrtakErrorMapper.map(
@@ -753,6 +762,90 @@ class SupabaseOrtakRepository implements OrtakRepository {
     }
   }
 
+  @override
+  Future<void> updateExpenseWithSplits({
+    required String groupId,
+    required String expenseId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required SplitType splitType,
+    required DateTime date,
+    String? receiptImageUrl,
+    required List<ExpenseSplitDraft> splits,
+  }) async {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw const OrtakException(
+        'Harcama başlığı boş olamaz.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    if (totalKurus <= 0) {
+      throw const OrtakException(
+        'Harcama tutarı sıfırdan büyük olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (splits.isEmpty) {
+      throw const OrtakException(
+        'En az bir pay kaydı gereklidir.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    var sumKurus = 0;
+    final splitPayload = <Map<String, dynamic>>[];
+    for (final s in splits) {
+      final shareKurus = DebtSimplifier.toKurus(s.shareAmount);
+      if (shareKurus < 0) {
+        throw const OrtakException(
+          'Pay tutarları negatif olamaz.',
+          type: OrtakErrorType.validation,
+        );
+      }
+      sumKurus += shareKurus;
+      splitPayload.add({
+        'member_id': s.memberId,
+        'share_amount': DebtSimplifier.fromKurus(shareKurus),
+        'share_percent': s.sharePercent,
+      });
+    }
+    if (sumKurus != totalKurus) {
+      throw OrtakException(
+        'Payların toplamı harcama tutarına tam eşit olmalıdır '
+        '(fark: ${totalKurus - sumKurus} kuruş).',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    try {
+      await _rpc(
+        'update_expense_with_splits',
+        params: {
+          'p_expense_id': expenseId,
+          'p_payer_member_id': payerMemberId,
+          'p_title': trimmedTitle,
+          'p_total_amount': DebtSimplifier.fromKurus(totalKurus),
+          'p_category': category,
+          'p_split_type': splitType.value,
+          'p_date': date.toIso8601String(),
+          'p_receipt_image_url': receiptImageUrl,
+          'p_splits': splitPayload,
+        },
+      );
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'updateExpenseWithSplits',
+        fallbackMessage: 'Harcama güncellenirken bir hata oluştu.',
+      );
+    }
+  }
+
   Future<void> _removeReceiptFromStorage(String? receiptPath) async {
     final trimmed = receiptPath?.trim();
     if (trimmed == null || trimmed.isEmpty) return;
@@ -927,6 +1020,17 @@ class SupabaseOrtakRepository implements OrtakRepository {
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'settlement_requests',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'group_id',
+            value: groupId,
+          ),
+          callback: notify,
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'expense_history',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
             column: 'group_id',

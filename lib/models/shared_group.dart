@@ -1,3 +1,4 @@
+import 'expense_history.dart';
 import 'user_profile.dart';
 
 enum SplitType {
@@ -139,6 +140,7 @@ class SharedExpense {
     this.isSettlement = false,
     this.createdBy,
     required this.createdAt,
+    this.updatedAt,
     this.deletedAt,
     this.deletedBy,
   });
@@ -155,9 +157,11 @@ class SharedExpense {
   final bool isSettlement;
   final String? createdBy;
   final DateTime createdAt;
+  final DateTime? updatedAt;
   final DateTime? deletedAt;
   final String? deletedBy;
 
+  bool get isEdited => updatedAt != null;
   bool get isDeleted => deletedAt != null;
   bool get isActive => deletedAt == null;
 
@@ -177,6 +181,9 @@ class SharedExpense {
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '') ??
           DateTime.now(),
+      updatedAt: map['updated_at'] == null
+          ? null
+          : DateTime.tryParse(map['updated_at'] as String),
       deletedAt: map['deleted_at'] == null
           ? null
           : DateTime.tryParse(map['deleted_at'] as String),
@@ -185,6 +192,15 @@ class SharedExpense {
   }
 
   SharedExpense copyWith({
+    String? payerMemberId,
+    String? title,
+    double? totalAmount,
+    String? category,
+    SplitType? splitType,
+    DateTime? date,
+    String? receiptImageUrl,
+    bool clearReceiptImageUrl = false,
+    DateTime? updatedAt,
     DateTime? deletedAt,
     String? deletedBy,
     bool clearDeleted = false,
@@ -192,16 +208,19 @@ class SharedExpense {
     return SharedExpense(
       id: id,
       groupId: groupId,
-      payerMemberId: payerMemberId,
-      title: title,
-      totalAmount: totalAmount,
-      category: category,
-      splitType: splitType,
-      date: date,
-      receiptImageUrl: receiptImageUrl,
+      payerMemberId: payerMemberId ?? this.payerMemberId,
+      title: title ?? this.title,
+      totalAmount: totalAmount ?? this.totalAmount,
+      category: category ?? this.category,
+      splitType: splitType ?? this.splitType,
+      date: date ?? this.date,
+      receiptImageUrl: clearReceiptImageUrl
+          ? null
+          : (receiptImageUrl ?? this.receiptImageUrl),
       isSettlement: isSettlement,
       createdBy: createdBy,
       createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: clearDeleted ? null : (deletedAt ?? this.deletedAt),
       deletedBy: clearDeleted ? null : (deletedBy ?? this.deletedBy),
     );
@@ -242,6 +261,7 @@ class SharedGroupDetailData {
     required this.splits,
     required this.settlementRequests,
     required this.memberProfiles,
+    this.expenseHistory = const [],
   });
 
   final SharedGroup group;
@@ -250,6 +270,17 @@ class SharedGroupDetailData {
   final List<SharedExpenseSplit> splits;
   final List<SettlementRequestInfo> settlementRequests;
   final Map<String, UserProfile> memberProfiles;
+  final List<ExpenseHistoryEntry> expenseHistory;
+
+  List<ExpenseHistoryEntry> historyForExpense(String expenseId) {
+    final entries =
+        expenseHistory.where((h) => h.expenseId == expenseId).toList()
+          ..sort((a, b) => b.changedAt.compareTo(a.changedAt));
+    return entries;
+  }
+
+  bool isExpenseEdited(SharedExpense expense) =>
+      expense.isEdited || expenseHistory.any((h) => h.expenseId == expense.id);
 
   /// Bir harcamayı yalnızca oluşturan (`createdBy`), ödeyen üye veya grup
   /// kurucusu düzenleyebilir / iptal edebilir.

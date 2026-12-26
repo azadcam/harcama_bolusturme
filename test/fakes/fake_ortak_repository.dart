@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:harcama_bolusturme/data/ortak_repository.dart';
 import 'package:harcama_bolusturme/models/activity_log.dart';
 import 'package:harcama_bolusturme/models/expense.dart';
+import 'package:harcama_bolusturme/models/expense_history.dart';
 import 'package:harcama_bolusturme/models/friendship.dart';
 import 'package:harcama_bolusturme/models/shared_group.dart';
 import 'package:harcama_bolusturme/models/user_profile.dart';
@@ -53,6 +54,7 @@ class FakeOrtakRepository implements OrtakRepository {
   final List<SharedExpenseSplit> splits = [];
   final List<SettlementRequestInfo> settlementRequests = [];
   final List<ActivityLog> activityLogs = [];
+  final List<ExpenseHistoryEntry> expenseHistory = [];
 
   final _authController = StreamController<String?>.broadcast();
   final Map<String, StreamController<void>> _groupStreams = {};
@@ -310,6 +312,9 @@ class FakeOrtakRepository implements OrtakRepository {
     final groupRequests =
         settlementRequests.where((r) => r.groupId == groupId).toList()
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final groupHistory =
+        expenseHistory.where((h) => h.groupId == groupId).toList()
+          ..sort((a, b) => b.changedAt.compareTo(a.changedAt));
     final memberProfiles = <String, UserProfile>{
       for (final m in groupMembers)
         if (m.userId != null && profiles.containsKey(m.userId))
@@ -322,6 +327,7 @@ class FakeOrtakRepository implements OrtakRepository {
       splits: groupSplits,
       settlementRequests: groupRequests,
       memberProfiles: memberProfiles,
+      expenseHistory: groupHistory,
     );
   }
 
@@ -653,6 +659,228 @@ class FakeOrtakRepository implements OrtakRepository {
             '${me?.fullName ?? 'Üye'} "$trimmedTitle" harcamasını ekledi.',
         amount: DebtSimplifier.fromKurus(totalKurus),
         createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<void> updateExpenseWithSplits({
+    required String groupId,
+    required String expenseId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required SplitType splitType,
+    required DateTime date,
+    String? receiptImageUrl,
+    required List<ExpenseSplitDraft> splits,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+
+    final index = expenses.indexWhere(
+      (e) => e.id == expenseId && e.groupId == groupId,
+    );
+    if (index < 0 || expenses[index].isDeleted) {
+      throw const OrtakException('Harcama bulunamadı veya iptal edilmiş.');
+    }
+    final old = expenses[index];
+    if (old.isSettlement) {
+      throw const OrtakException('Mahsuplaşma kayıtları düzenlenemez.');
+    }
+
+    final group = groups.where((g) => g.id == groupId).firstOrNull;
+    final oldPayer = members
+        .where((m) => m.id == old.payerMemberId)
+        .firstOrNull;
+    final isAuthorized =
+        old.createdBy == uid ||
+        group?.createdBy == uid ||
+        (oldPayer?.userId != null && oldPayer!.userId == uid);
+    if (!isAuthorized) {
+      throw const OrtakException(
+        'Bu harcamayı yalnızca ekleyen, ödeyen veya grup kurucusu düzenleyebilir.',
+        type: OrtakErrorType.permission,
+      );
+    }
+
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw const OrtakException(
+        'Harcama başlığı boş olamaz.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    if (totalKurus <= 0) {
+      throw const OrtakException(
+        'Harcama tutarı sıfırdan büyük olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (splits.isEmpty) {
+      throw const OrtakException(
+        'En az bir pay kaydı gereklidir.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final groupMemberMap = {
+      for (final m in members.where((m) => m.groupId == groupId)) m.id: m,
+    };
+    if (!groupMemberMap.containsKey(payerMemberId)) {
+      throw const OrtakException(
+        'Ödeyen üye bu gruba ait değil.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    var sumKurus = 0;
+    for (final s in splits) {
+      if (!groupMemberMap.containsKey(s.memberId)) {
+        throw const OrtakException(
+          'Paylar içinde bu gruba ait olmayan üye bulunuyor.',
+          type: OrtakErrorType.validation,
+        );
+      }
+      final shareKurus = DebtSimplifier.toKurus(s.shareAmount);
+      if (shareKurus < 0) {
+        throw const OrtakException(
+          'Pay tutarları negatif olamaz.',
+          type: OrtakErrorType.validation,
+        );
+      }
+      sumKurus += shareKurus;
+    }
+    if (sumKurus != totalKurus) {
+      throw OrtakException(
+        'Payların toplamı harcama tutarına tam eşit olmalıdır '
+        '(fark: ${totalKurus - sumKurus} kuruş).',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    String splitsSignature(Iterable<({String memberId, int kurus})> items) {
+      final list = items.map((i) => '${i.memberId}:${i.kurus}').toList()
+        ..sort();
+      return list.join('|');
+    }
+
+    final oldSplitsSig = splitsSignature(
+      this.splits
+          .where((s) => s.expenseId == expenseId)
+          .map(
+            (s) => (
+              memberId: s.memberId,
+              kurus: DebtSimplifier.toKurus(s.shareAmount),
+            ),
+          ),
+    );
+    final newSplitsSig = splitsSignature(
+      splits.map(
+        (s) => (
+          memberId: s.memberId,
+          kurus: DebtSimplifier.toKurus(s.shareAmount),
+        ),
+      ),
+    );
+
+    final now = DateTime.now();
+    final me = profiles[uid];
+    final actorName = me?.fullName ?? 'Üye';
+    final oldTotalKurus = DebtSimplifier.toKurus(old.totalAmount);
+
+    expenses[index] = old.copyWith(
+      payerMemberId: payerMemberId,
+      title: trimmedTitle,
+      totalAmount: DebtSimplifier.fromKurus(totalKurus),
+      category: category,
+      splitType: splitType,
+      date: date,
+      receiptImageUrl: receiptImageUrl,
+      clearReceiptImageUrl: receiptImageUrl == null,
+      updatedAt: now,
+    );
+
+    this.splits.removeWhere((s) => s.expenseId == expenseId);
+    for (final s in splits) {
+      this.splits.add(
+        SharedExpenseSplit(
+          id: _nextId('s'),
+          expenseId: expenseId,
+          memberId: s.memberId,
+          shareAmount: DebtSimplifier.fromKurus(
+            DebtSimplifier.toKurus(s.shareAmount),
+          ),
+          sharePercent: s.sharePercent,
+        ),
+      );
+    }
+
+    var changedCount = 0;
+    void recordHistory(String field, String oldVal, String newVal) {
+      expenseHistory.insert(
+        0,
+        ExpenseHistoryEntry(
+          id: _nextId('eh'),
+          expenseId: expenseId,
+          groupId: groupId,
+          changedBy: uid,
+          changerName: actorName,
+          fieldName: field,
+          oldValue: oldVal,
+          newValue: newVal,
+          changedAt: now,
+        ),
+      );
+      changedCount++;
+    }
+
+    if (old.title != trimmedTitle) {
+      recordHistory('title', old.title, trimmedTitle);
+    }
+    if (oldTotalKurus != totalKurus) {
+      recordHistory(
+        'total_amount',
+        DebtSimplifier.fromKurus(oldTotalKurus).toStringAsFixed(2),
+        DebtSimplifier.fromKurus(totalKurus).toStringAsFixed(2),
+      );
+    }
+    if (old.category != category) {
+      recordHistory('category', old.category, category);
+    }
+    if (old.payerMemberId != payerMemberId) {
+      recordHistory(
+        'payer_member_id',
+        groupMemberMap[old.payerMemberId]?.displayName ?? 'Üye',
+        groupMemberMap[payerMemberId]?.displayName ?? 'Üye',
+      );
+    }
+    if (old.splitType != splitType) {
+      recordHistory('split_type', old.splitType.value, splitType.value);
+    }
+    final oldDateOnly =
+        '${old.date.day.toString().padLeft(2, '0')}.${old.date.month.toString().padLeft(2, '0')}.${old.date.year}';
+    final newDateOnly =
+        '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
+    if (oldDateOnly != newDateOnly) {
+      recordHistory('date', oldDateOnly, newDateOnly);
+    }
+    if (changedCount == 0 && oldSplitsSig != newSplitsSig) {
+      recordHistory('splits', 'Önceki dağılım', 'Güncel dağılım');
+    }
+
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: actorName,
+        actionType: 'expense_edited',
+        description: '$actorName "$trimmedTitle" harcamasını düzenledi.',
+        amount: DebtSimplifier.fromKurus(totalKurus),
+        createdAt: now,
       ),
     );
     _notifyGroup(groupId);

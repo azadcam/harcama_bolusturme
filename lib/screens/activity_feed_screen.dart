@@ -135,6 +135,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
   IconData _iconFor(String actionType) {
     return switch (actionType) {
       'expense_added' => Icons.receipt_long_outlined,
+      'expense_edited' => Icons.edit_outlined,
       'expense_deleted' => Icons.delete_outline_rounded,
       'member_joined' => Icons.person_add_alt_1_outlined,
       'settlement_requested' => Icons.hourglass_top_rounded,
