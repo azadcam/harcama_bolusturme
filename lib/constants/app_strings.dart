@@ -2,6 +2,7 @@
 abstract final class AppStrings {
   // Uygulama ve sekmeler
   static const String appName = 'Ortak';
+  static const String brandLogoSemantics = 'Ortak bölünen sikke logosu';
   static const String navGroups = 'Gruplar';
   static const String navFeed = 'Akış';
   static const String navFriends = 'Arkadaşlar';
