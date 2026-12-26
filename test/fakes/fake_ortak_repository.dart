@@ -597,10 +597,30 @@ class FakeOrtakRepository implements OrtakRepository {
 
   @override
   Future<void> approveSettlementRequest(String requestId) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+
     final index = settlementRequests.indexWhere((r) => r.id == requestId);
-    if (index < 0) return;
+    if (index < 0) throw const OrtakException('Ödeme talebi bulunamadı.');
     final req = settlementRequests[index];
-    if (!req.isPending) return;
+
+    final fromMember = members
+        .where((m) => m.id == req.fromMemberId)
+        .firstOrNull;
+    final toMember = members.where((m) => m.id == req.toMemberId).firstOrNull;
+    if (fromMember?.userId == uid) {
+      throw const OrtakException(
+        'Kendi oluşturduğunuz ödeme talebini onaylayamazsınız.',
+      );
+    }
+    if (toMember?.userId == null || toMember!.userId != uid) {
+      throw const OrtakException(
+        'Bu ödeme talebini yalnızca alacaklı üye onaylayabilir.',
+      );
+    }
+    if (!req.isPending) {
+      throw const OrtakException('Bu ödeme talebi zaten işleme alınmış.');
+    }
 
     final expenseId = _nextId('e');
     expenses.insert(
@@ -615,7 +635,7 @@ class FakeOrtakRepository implements OrtakRepository {
         splitType: SplitType.custom,
         date: DateTime.now(),
         isSettlement: true,
-        createdBy: _currentUserId,
+        createdBy: uid,
         createdAt: DateTime.now(),
       ),
     );
@@ -637,7 +657,7 @@ class FakeOrtakRepository implements OrtakRepository {
       createdAt: req.createdAt,
       resolvedAt: DateTime.now(),
     );
-    final me = profiles[_currentUserId!];
+    final me = profiles[uid];
     activityLogs.insert(
       0,
       ActivityLog(
@@ -655,9 +675,31 @@ class FakeOrtakRepository implements OrtakRepository {
 
   @override
   Future<void> rejectSettlementRequest(String requestId) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+
     final index = settlementRequests.indexWhere((r) => r.id == requestId);
-    if (index < 0) return;
+    if (index < 0) throw const OrtakException('Ödeme talebi bulunamadı.');
     final req = settlementRequests[index];
+
+    final fromMember = members
+        .where((m) => m.id == req.fromMemberId)
+        .firstOrNull;
+    final toMember = members.where((m) => m.id == req.toMemberId).firstOrNull;
+    if (fromMember?.userId == uid) {
+      throw const OrtakException(
+        'Kendi oluşturduğunuz ödeme talebini reddedemezsiniz.',
+      );
+    }
+    if (toMember?.userId == null || toMember!.userId != uid) {
+      throw const OrtakException(
+        'Bu ödeme talebini yalnızca alacaklı üye reddedebilir.',
+      );
+    }
+    if (!req.isPending) {
+      throw const OrtakException('Bu ödeme talebi zaten işleme alınmış.');
+    }
+
     settlementRequests[index] = SettlementRequestInfo(
       id: req.id,
       groupId: req.groupId,
@@ -668,7 +710,7 @@ class FakeOrtakRepository implements OrtakRepository {
       createdAt: req.createdAt,
       resolvedAt: DateTime.now(),
     );
-    final me = profiles[_currentUserId!];
+    final me = profiles[uid];
     activityLogs.insert(
       0,
       ActivityLog(
