@@ -184,7 +184,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
     if (normalizedIban != null &&
         !IbanHelper.isValidTurkishIban(normalizedIban)) {
       throw const OrtakException(
-        'IBAN TR ile başlamalı ve toplam 26 karakter (TR + 24 rakam) olmalıdır.',
+        'Geçersiz IBAN. TR ile başlayan ve mod-97 kontrolünü geçen 26 haneli bir IBAN girin.',
       );
     }
 

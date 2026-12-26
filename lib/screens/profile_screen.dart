@@ -377,7 +377,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               final raw = value?.trim() ?? '';
                               if (raw.isEmpty) return null;
                               if (!IbanHelper.isValidTurkishIban(raw)) {
-                                return 'TR + 24 rakam (26 karakter) girin.';
+                                return 'Geçersiz IBAN. TR ile başlayan 26 haneli geçerli bir IBAN girin.';
                               }
                               return null;
                             },

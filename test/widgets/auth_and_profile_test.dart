@@ -75,10 +75,15 @@ void main() {
     );
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
-    expect(find.text('TR + 24 rakam (26 karakter) girin.'), findsOneWidget);
+    expect(
+      find.text(
+        'Geçersiz IBAN. TR ile başlayan 26 haneli geçerli bir IBAN girin.',
+      ),
+      findsOneWidget,
+    );
 
     // Geçerli IBAN kaydet (açık rıza diyaloğunu onayla)
-    await tester.enterText(ibanField, 'TR990006100519786457841399');
+    await tester.enterText(ibanField, 'TR020006100519786457841399');
     await tester.scrollUntilVisible(
       find.text('Kaydet'),
       200,
@@ -91,7 +96,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Profil bilgileri kaydedildi.'), findsOneWidget);
     final profile = await repo.getMyProfile();
-    expect(profile?.iban, 'TR990006100519786457841399');
+    expect(profile?.iban, 'TR020006100519786457841399');
 
     // Karanlık mod geçişi
     await tester.scrollUntilVisible(
