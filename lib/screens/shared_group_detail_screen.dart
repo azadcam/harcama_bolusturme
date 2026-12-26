@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/ortak_repository.dart';
+import '../models/guest_claim_request.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
@@ -374,8 +375,7 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       builder: (_) => _GroupMembersSheet(
-        groupId: data.group.id,
-        members: data.members,
+        data: data,
         repository: widget.repository,
         onChanged: _loadData,
       ),
@@ -682,21 +682,145 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     );
   }
 
+  Future<void> _approveGuestClaim(GuestClaimRequest claim) async {
+    try {
+      await widget.repository.approveGuestClaim(claim.id);
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Misafir üye hesaba bağlandı.')),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _rejectGuestClaim(GuestClaimRequest claim) async {
+    try {
+      await widget.repository.rejectGuestClaim(claim.id);
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Eşleşme talebi reddedildi.')),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
   Widget _buildExpensesTab(SharedGroupDetailData data) {
-    if (data.expenses.isEmpty) {
+    final isCreator = data.group.createdBy == widget.repository.currentUserId;
+    final pendingClaims = isCreator
+        ? data.guestClaimRequests.where((c) => c.isPending).toList()
+        : const <GuestClaimRequest>[];
+    final memberMap = {for (final m in data.members) m.id: m};
+
+    if (data.expenses.isEmpty && pendingClaims.isEmpty) {
       return const FintechEmptyState(
         icon: Icons.receipt_long_outlined,
         title: 'Henüz harcama yok',
         subtitle: 'İlk harcamayı eklemek için sağ alttaki butonu kullanın.',
       );
     }
-    final memberMap = {for (final m in data.members) m.id: m};
+
+    final items = <Widget>[];
+    if (pendingClaims.isNotEmpty) {
+      items.add(
+        Text(
+          'Bekleyen Misafir Eşleşme Talepleri (${pendingClaims.length})',
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.bold),
+        ),
+      );
+      items.add(const SizedBox(height: 8));
+      for (final claim in pendingClaims) {
+        final guestName =
+            memberMap[claim.guestMemberId]?.displayName ?? 'Misafir';
+        final requesterName =
+            data.memberProfiles[claim.requesterUserId]?.fullName ??
+            data.members
+                .where((m) => m.userId == claim.requesterUserId)
+                .firstOrNull
+                ?.displayName ??
+            'Kullanıcı';
+        items.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Card(
+              color: Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.06),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$requesterName, "$guestName" kaydının kendisine ait olduğunu bildirdi.',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => _rejectGuestClaim(claim),
+                          child: const Text('Reddet'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: () => _approveGuestClaim(claim),
+                          child: const Text('Onayla'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      items.add(const SizedBox(height: 6));
+    }
+
+    if (data.expenses.isEmpty) {
+      items.add(
+        const Padding(
+          padding: EdgeInsets.only(top: 24),
+          child: FintechEmptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'Henüz harcama yok',
+            subtitle: 'İlk harcamayı eklemek için sağ alttaki butonu kullanın.',
+          ),
+        ),
+      );
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        children: items,
+      );
+    }
+
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-      itemCount: data.expenses.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemCount: items.length + data.expenses.length,
+      separatorBuilder: (_, index) => index < items.length
+          ? const SizedBox.shrink()
+          : const SizedBox(height: 10),
       itemBuilder: (context, index) {
-        final expense = data.expenses[index];
+        if (index < items.length) return items[index];
+        final expense = data.expenses[index - items.length];
         final payerName =
             memberMap[expense.payerMemberId]?.displayName ?? 'Üye';
         final canManage = data.canManageExpense(
@@ -971,14 +1095,12 @@ class _InviteCodeDialogState extends State<_InviteCodeDialog> {
 
 class _GroupMembersSheet extends StatefulWidget {
   const _GroupMembersSheet({
-    required this.groupId,
-    required this.members,
+    required this.data,
     required this.repository,
     required this.onChanged,
   });
 
-  final String groupId;
-  final List<SharedGroupMember> members;
+  final SharedGroupDetailData data;
   final OrtakRepository repository;
   final Future<void> Function() onChanged;
 
@@ -988,12 +1110,12 @@ class _GroupMembersSheet extends StatefulWidget {
 
 class _GroupMembersSheetState extends State<_GroupMembersSheet> {
   final _guestController = TextEditingController();
-  late List<SharedGroupMember> _members;
+  late SharedGroupDetailData _data;
 
   @override
   void initState() {
     super.initState();
-    _members = List.of(widget.members);
+    _data = widget.data;
   }
 
   @override
@@ -1002,30 +1124,32 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
     super.dispose();
   }
 
+  Future<void> _reload() async {
+    final updated = await widget.repository.getGroupDetail(_data.group.id);
+    await widget.onChanged();
+    if (!mounted) return;
+    setState(() => _data = updated);
+  }
+
   Future<void> _addGuest() async {
     final name = _guestController.text.trim();
     if (name.isEmpty) return;
     await widget.repository.addGroupMember(
-      groupId: widget.groupId,
+      groupId: _data.group.id,
       draft: GroupMemberDraft(displayName: name, isGuest: true),
     );
     _guestController.clear();
-    final updated = await widget.repository.getGroupDetail(widget.groupId);
-    await widget.onChanged();
-    if (!mounted) return;
-    setState(() => _members = updated.members);
+    await _reload();
   }
 
   Future<void> _removeMember(SharedGroupMember member) async {
     try {
       await widget.repository.removeGroupMember(
-        groupId: widget.groupId,
+        groupId: _data.group.id,
         memberId: member.id,
       );
-      final updated = await widget.repository.getGroupDetail(widget.groupId);
-      await widget.onChanged();
+      await _reload();
       if (!mounted) return;
-      setState(() => _members = updated.members);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${member.displayName} gruptan ayrıldı.')),
       );
@@ -1040,9 +1164,79 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
     }
   }
 
+  Future<void> _claimGuest(SharedGroupMember guest) async {
+    try {
+      await widget.repository.requestGuestClaim(
+        groupId: _data.group.id,
+        guestMemberId: guest.id,
+      );
+      await _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Eşleşme talebi grup kurucusunun onayına gönderildi.'),
+        ),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _approveClaim(GuestClaimRequest claim) async {
+    try {
+      await widget.repository.approveGuestClaim(claim.id);
+      await _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Misafir üye hesaba bağlandı.')),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _rejectClaim(GuestClaimRequest claim) async {
+    try {
+      await widget.repository.rejectGuestClaim(claim.id);
+      await _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Eşleşme talebi reddedildi.')),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final activeCount = _members.where((m) => m.isActive).length;
+    final uid = widget.repository.currentUserId;
+    final isCreator = _data.group.createdBy == uid;
+    final members = _data.members;
+    final activeCount = members.where((m) => m.isActive).length;
+    final pendingByGuestId = {
+      for (final c in _data.guestClaimRequests.where((c) => c.isPending))
+        c.guestMemberId: c,
+    };
+
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -1077,16 +1271,24 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
           ),
           const SizedBox(height: 12),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 260),
+            constraints: const BoxConstraints(maxHeight: 280),
             child: ListView.builder(
               shrinkWrap: true,
-              itemCount: _members.length,
+              itemCount: members.length,
               itemBuilder: (context, index) {
-                final m = _members[index];
+                final m = members[index];
+                final pendingClaim = pendingByGuestId[m.id];
                 final subtitleParts = <String>[
                   if (m.isGuest) 'Misafir üye',
                   if (m.hasLeft) 'Ayrıldı',
+                  if (pendingClaim != null) 'Talep Bekliyor',
                 ];
+                final canClaim =
+                    m.isGuest &&
+                    m.isActive &&
+                    m.userId == null &&
+                    !isCreator &&
+                    pendingClaim == null;
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
@@ -1103,10 +1305,30 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
                       ? null
                       : Text(subtitleParts.join(' • ')),
                   trailing: m.isActive
-                      ? IconButton(
-                          tooltip: 'Üyeyi çıkar',
-                          icon: const Icon(Icons.person_remove_outlined),
-                          onPressed: () => _removeMember(m),
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (canClaim)
+                              TextButton(
+                                onPressed: () => _claimGuest(m),
+                                child: const Text('Bu Benim'),
+                              ),
+                            if (isCreator && pendingClaim != null) ...[
+                              TextButton(
+                                onPressed: () => _rejectClaim(pendingClaim),
+                                child: const Text('Reddet'),
+                              ),
+                              FilledButton(
+                                onPressed: () => _approveClaim(pendingClaim),
+                                child: const Text('Onayla'),
+                              ),
+                            ],
+                            IconButton(
+                              tooltip: 'Üyeyi çıkar',
+                              icon: const Icon(Icons.person_remove_outlined),
+                              onPressed: () => _removeMember(m),
+                            ),
+                          ],
                         )
                       : null,
                 );

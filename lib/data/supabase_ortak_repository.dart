@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/activity_log.dart';
 import '../models/expense_history.dart';
 import '../models/friendship.dart';
+import '../models/guest_claim_request.dart';
 import '../models/settlement_request.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
@@ -409,11 +410,17 @@ class SupabaseOrtakRepository implements OrtakRepository {
           .order('changed_at', ascending: false);
       final history = historyRows.map(ExpenseHistoryEntry.fromMap).toList();
 
-      final userIds = members
-          .map((m) => m.userId)
-          .whereType<String>()
-          .toSet()
-          .toList();
+      final claimRows = await _requireClient
+          .from('guest_claim_requests')
+          .select()
+          .eq('group_id', groupId)
+          .order('created_at', ascending: false);
+      final claims = claimRows.map(GuestClaimRequest.fromMap).toList();
+
+      final userIds = <String>{
+        ...members.map((m) => m.userId).whereType<String>(),
+        ...claims.map((c) => c.requesterUserId),
+      }.toList();
       final profiles = <String, UserProfile>{};
       if (userIds.isNotEmpty) {
         final profileRows = await _requireClient
@@ -434,6 +441,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
         settlementRequests: requests,
         memberProfiles: profiles,
         expenseHistory: history,
+        guestClaimRequests: claims,
       );
     } catch (error, stackTrace) {
       throw OrtakErrorMapper.map(
@@ -988,6 +996,57 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<void> requestGuestClaim({
+    required String groupId,
+    required String guestMemberId,
+  }) async {
+    try {
+      await _rpc(
+        'request_guest_claim',
+        params: {
+          'target_group_id': groupId,
+          'target_guest_member_id': guestMemberId,
+        },
+      );
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'requestGuestClaim',
+        fallbackMessage: 'Misafir eşleşme talebi gönderilemedi.',
+      );
+    }
+  }
+
+  @override
+  Future<void> approveGuestClaim(String claimId) async {
+    try {
+      await _rpc('approve_guest_claim', params: {'claim_id': claimId});
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'approveGuestClaim',
+        fallbackMessage: 'Misafir eşleşme talebi onaylanamadı.',
+      );
+    }
+  }
+
+  @override
+  Future<void> rejectGuestClaim(String claimId) async {
+    try {
+      await _rpc('reject_guest_claim', params: {'claim_id': claimId});
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'rejectGuestClaim',
+        fallbackMessage: 'Misafir eşleşme talebi reddedilemedi.',
+      );
+    }
+  }
+
+  @override
   Future<List<ActivityLog>> getAllActivityLogs() async {
     try {
       final rows = await _requireClient
@@ -1057,6 +1116,17 @@ class SupabaseOrtakRepository implements OrtakRepository {
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'expense_history',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'group_id',
+            value: groupId,
+          ),
+          callback: notify,
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'guest_claim_requests',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
             column: 'group_id',
