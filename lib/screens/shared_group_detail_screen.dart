@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
@@ -102,6 +103,28 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     );
   }
 
+  Future<void> _openEditExpense(SharedExpense expense) async {
+    final data = _data;
+    if (data == null) return;
+    final expenseSplits = data.splits
+        .where((s) => s.expenseId == expense.id)
+        .toList();
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SharedAddExpenseScreen(
+          group: data.group,
+          members: data.members,
+          repository: widget.repository,
+          editingExpense: expense,
+          existingSplits: expenseSplits,
+        ),
+      ),
+    );
+    if (saved == true) {
+      await _loadData();
+    }
+  }
+
   Future<void> _showExpenseDetail(SharedExpense expense) async {
     final data = _data;
     if (data == null) return;
@@ -109,6 +132,8 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     final expenseSplits = data.splits
         .where((s) => s.expenseId == expense.id)
         .toList();
+    final history = data.historyForExpense(expense.id);
+    final historyTimestamp = DateFormat('dd.MM.yyyy HH:mm');
     final payerName = memberMap[expense.payerMemberId]?.displayName ?? 'Üye';
     final canManage = data.canManageExpense(
       expense,
@@ -118,8 +143,9 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -145,6 +171,28 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                   ),
                 ],
               ),
+              if (data.isExpenseEdited(expense)) ...[
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(sheetContext).colorScheme.primary
+                        .withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Düzenlendi',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(sheetContext).colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               Text('Kategori: ${expense.category}'),
               Text('Ödeyen: $payerName'),
@@ -169,6 +217,52 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                   ),
                 ),
               ],
+              if (history.isNotEmpty) ...[
+                const Divider(height: 24),
+                Text(
+                  'Değişiklik Geçmişi',
+                  style: Theme.of(sheetContext).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                ...history.map(
+                  (entry) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Theme.of(sheetContext)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${entry.changerName} • ${historyTimestamp.format(entry.changedAt)}',
+                            style: Theme.of(sheetContext).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(sheetContext)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${entry.fieldLabel}: '
+                            '${entry.formatValue(entry.oldValue)} → '
+                            '${entry.formatValue(entry.newValue)}',
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               if (expense.receiptImageUrl != null) ...[
                 const SizedBox(height: 16),
                 SizedBox(
@@ -187,6 +281,20 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                     },
                     icon: const Icon(Icons.receipt_long_outlined),
                     label: const Text('Fiş Fotoğrafını Gör'),
+                  ),
+                ),
+              ],
+              if (canManage && !expense.isSettlement) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      Navigator.of(sheetContext).pop();
+                      await _openEditExpense(expense);
+                    },
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Harcamayı Düzenle'),
                   ),
                 ),
               ],
@@ -434,9 +542,36 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                     : Icons.receipt_long_outlined,
               ),
             ),
-            title: Text(
-              expense.title,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    expense.title,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (data.isExpenseEdited(expense)) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Düzenlendi',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
             subtitle: Text('$payerName • ${formatDate(expense.date)}'),
             trailing: Text(

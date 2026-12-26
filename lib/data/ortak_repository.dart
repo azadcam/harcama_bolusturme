@@ -87,6 +87,18 @@ abstract class OrtakRepository {
     String? receiptImageUrl,
     required List<ExpenseSplitDraft> splits,
   });
+  Future<void> updateExpenseWithSplits({
+    required String groupId,
+    required String expenseId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required SplitType splitType,
+    required DateTime date,
+    String? receiptImageUrl,
+    required List<ExpenseSplitDraft> splits,
+  });
   Future<void> deleteExpense({
     required String groupId,
     required String expenseId,

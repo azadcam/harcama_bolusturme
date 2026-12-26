@@ -17,12 +17,16 @@ class SharedAddExpenseScreen extends StatefulWidget {
     required this.members,
     required this.repository,
     this.ocrService,
+    this.editingExpense,
+    this.existingSplits,
   });
 
   final SharedGroup group;
   final List<SharedGroupMember> members;
   final OrtakRepository repository;
   final OcrService? ocrService;
+  final SharedExpense? editingExpense;
+  final List<SharedExpenseSplit>? existingSplits;
 
   @override
   State<SharedAddExpenseScreen> createState() => _SharedAddExpenseScreenState();
@@ -45,25 +49,76 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
   bool _isSaving = false;
   late final OcrService _ocrService;
 
-  List<SharedGroupMember> get _activeMembers =>
-      widget.members.where((m) => m.isActive).toList();
+  bool get _isEditing => widget.editingExpense != null;
+
+  List<SharedGroupMember> get _selectableMembers {
+    final editing = widget.editingExpense;
+    if (editing == null) {
+      return widget.members.where((m) => m.isActive).toList();
+    }
+    final referencedIds = <String>{
+      editing.payerMemberId,
+      ...(widget.existingSplits ?? const []).map((s) => s.memberId),
+    };
+    return widget.members
+        .where((m) => m.isActive || referencedIds.contains(m.id))
+        .toList();
+  }
 
   @override
   void initState() {
     super.initState();
     _ocrService = widget.ocrService ?? OcrService();
-    _selectedCategory = ExpenseCategories.all.first;
-    _selectedDate = DateTime.now();
+    final editing = widget.editingExpense;
+    final existingSplits =
+        widget.existingSplits ?? const <SharedExpenseSplit>[];
+    final availableMembers = _selectableMembers;
 
-    final activeMembers = _activeMembers;
-    final currentUid = widget.repository.currentUserId;
-    final me = activeMembers.where((m) => m.userId == currentUid).firstOrNull;
-    _payerMemberId = me?.id ?? activeMembers.firstOrNull?.id;
-    _selectedMemberIds = activeMembers.map((m) => m.id).toSet();
-    for (final member in activeMembers) {
-      final customController = TextEditingController()..addListener(_onChanged);
-      final percentController = TextEditingController()
-        ..addListener(_onChanged);
+    if (editing != null) {
+      _titleController.text = editing.title;
+      _amountController.text = editing.totalAmount
+          .toStringAsFixed(2)
+          .replaceAll('.', ',');
+      _selectedCategory = ExpenseCategories.all.contains(editing.category)
+          ? editing.category
+          : ExpenseCategories.all.first;
+      _selectedDate = editing.date;
+      _payerMemberId = editing.payerMemberId;
+      _splitType = editing.splitType;
+      _localReceiptPath = editing.receiptImageUrl;
+      _selectedMemberIds = existingSplits.isNotEmpty
+          ? existingSplits.map((s) => s.memberId).toSet()
+          : availableMembers.map((m) => m.id).toSet();
+    } else {
+      _selectedCategory = ExpenseCategories.all.first;
+      _selectedDate = DateTime.now();
+      final currentUid = widget.repository.currentUserId;
+      final me = availableMembers
+          .where((m) => m.userId == currentUid)
+          .firstOrNull;
+      _payerMemberId = me?.id ?? availableMembers.firstOrNull?.id;
+      _selectedMemberIds = availableMembers.map((m) => m.id).toSet();
+    }
+
+    final splitByMember = {for (final s in existingSplits) s.memberId: s};
+    for (final member in availableMembers) {
+      final customController = TextEditingController();
+      final percentController = TextEditingController();
+      final existing = splitByMember[member.id];
+      if (existing != null) {
+        if (editing?.splitType == SplitType.custom) {
+          customController.text = existing.shareAmount
+              .toStringAsFixed(2)
+              .replaceAll('.', ',');
+        } else if (editing?.splitType == SplitType.percent &&
+            existing.sharePercent != null) {
+          percentController.text = existing.sharePercent!
+              .toStringAsFixed(2)
+              .replaceAll('.', ',');
+        }
+      }
+      customController.addListener(_onChanged);
+      percentController.addListener(_onChanged);
       _customControllers[member.id] = customController;
       _percentControllers[member.id] = percentController;
     }
@@ -90,8 +145,9 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
 
   void _onChanged() => setState(() {});
 
-  List<SharedGroupMember> get _selectedMembers =>
-      _activeMembers.where((m) => _selectedMemberIds.contains(m.id)).toList();
+  List<SharedGroupMember> get _selectedMembers => _selectableMembers
+      .where((m) => _selectedMemberIds.contains(m.id))
+      .toList();
 
   ({int remainingKurus, bool hasInvalid}) _computeCustomRemaining(
     int totalKurus,
@@ -314,25 +370,41 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
 
     setState(() => _isSaving = true);
     try {
-      String? receiptUrl;
-      if (_localReceiptPath != null) {
+      String? receiptUrl = _localReceiptPath;
+      final originalReceipt = widget.editingExpense?.receiptImageUrl;
+      if (_localReceiptPath != null && _localReceiptPath != originalReceipt) {
         receiptUrl = await widget.repository.uploadReceiptImage(
           groupId: widget.group.id,
           localFilePath: _localReceiptPath!,
         );
       }
 
-      await widget.repository.addExpenseWithSplits(
-        groupId: widget.group.id,
-        payerMemberId: _payerMemberId!,
-        title: _titleController.text.trim(),
-        totalAmount: DebtSimplifier.fromKurus(totalKurus),
-        category: _selectedCategory,
-        splitType: _splitType,
-        date: _selectedDate,
-        receiptImageUrl: receiptUrl,
-        splits: splitDrafts,
-      );
+      if (_isEditing) {
+        await widget.repository.updateExpenseWithSplits(
+          groupId: widget.group.id,
+          expenseId: widget.editingExpense!.id,
+          payerMemberId: _payerMemberId!,
+          title: _titleController.text.trim(),
+          totalAmount: DebtSimplifier.fromKurus(totalKurus),
+          category: _selectedCategory,
+          splitType: _splitType,
+          date: _selectedDate,
+          receiptImageUrl: receiptUrl,
+          splits: splitDrafts,
+        );
+      } else {
+        await widget.repository.addExpenseWithSplits(
+          groupId: widget.group.id,
+          payerMemberId: _payerMemberId!,
+          title: _titleController.text.trim(),
+          totalAmount: DebtSimplifier.fromKurus(totalKurus),
+          category: _selectedCategory,
+          splitType: _splitType,
+          date: _selectedDate,
+          receiptImageUrl: receiptUrl,
+          splits: splitDrafts,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on OrtakException catch (e) {
@@ -370,7 +442,13 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
     final percentStatus = _computePercentRemaining(participants);
 
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.group.name} • Harcama Ekle')),
+      appBar: AppBar(
+        title: Text(
+          _isEditing
+              ? '${widget.group.name} • Harcama Düzenle'
+              : '${widget.group.name} • Harcama Ekle',
+        ),
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -489,7 +567,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                       labelText: 'Ödeyen',
                       prefixIcon: Icon(Icons.person_outline_rounded),
                     ),
-                    items: _activeMembers
+                    items: _selectableMembers
                         .map(
                           (m) => DropdownMenuItem(
                             value: m.id,
@@ -534,7 +612,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: _activeMembers.map((member) {
+              children: _selectableMembers.map((member) {
                 final isSelected = _selectedMemberIds.contains(member.id);
                 return FilterChip(
                   label: Text(member.displayName),
@@ -676,7 +754,7 @@ class _SharedAddExpenseScreenState extends State<SharedAddExpenseScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.check_rounded),
-              label: const Text('Kaydet'),
+              label: Text(_isEditing ? 'Güncelle' : 'Kaydet'),
             ),
           ],
         ),
