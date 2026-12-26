@@ -93,63 +93,10 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     final group = _data?.group ?? widget.initialGroup;
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Gruba Davet Et'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: QrImageView(
-                data: group.inviteCode,
-                version: QrVersions.auto,
-                size: 160,
-                backgroundColor: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SelectableText(
-              group.inviteCode,
-              style: Theme.of(dialogContext).textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.bold, letterSpacing: 3),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Arkadaşlarınız bu 6 haneli kodu girerek gruba katılabilir.',
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: group.inviteCode));
-              if (!dialogContext.mounted) return;
-              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                const SnackBar(content: Text('Davet kodu kopyalandı.')),
-              );
-            },
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            label: const Text('Kopyala'),
-          ),
-          FilledButton.icon(
-            onPressed: () async {
-              await SharePlus.instance.share(
-                ShareParams(
-                  text:
-                      'Ortak uygulamasında "${group.name}" grubuna katılmak '
-                      'için davet kodu: ${group.inviteCode}',
-                ),
-              );
-            },
-            icon: const Icon(Icons.share_rounded, size: 18),
-            label: const Text('Paylaş'),
-          ),
-        ],
+      builder: (_) => _InviteCodeDialog(
+        group: group,
+        repository: widget.repository,
+        onRegenerated: _loadData,
       ),
     );
   }
@@ -517,6 +464,187 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
           child: card,
         );
       },
+    );
+  }
+}
+
+class _InviteCodeDialog extends StatefulWidget {
+  const _InviteCodeDialog({
+    required this.group,
+    required this.repository,
+    required this.onRegenerated,
+  });
+
+  final SharedGroup group;
+  final OrtakRepository repository;
+  final Future<void> Function() onRegenerated;
+
+  @override
+  State<_InviteCodeDialog> createState() => _InviteCodeDialogState();
+}
+
+class _InviteCodeDialogState extends State<_InviteCodeDialog> {
+  late String _inviteCode;
+  bool _isRegenerating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _inviteCode = widget.group.inviteCode;
+  }
+
+  bool get _isCreator =>
+      widget.group.createdBy == widget.repository.currentUserId;
+
+  Future<void> _regenerate() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (confirmContext) => AlertDialog(
+        title: const Text('Davet Kodunu Yenile'),
+        content: const Text(
+          'Mevcut davet kodu geçersiz olacak ve yeni bir kod üretilecektir. '
+          'Devam etmek istiyor musunuz?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(confirmContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(confirmContext).pop(true),
+            child: const Text('Yenile'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isRegenerating = true);
+    try {
+      final newCode = await widget.repository.regenerateInviteCode(
+        widget.group.id,
+      );
+      await widget.onRegenerated();
+      if (!mounted) return;
+      setState(() => _inviteCode = newCode);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Davet kodu yenilendi.')));
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isRegenerating = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Gruba Davet Et',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: SizedBox(
+                    width: 160,
+                    height: 160,
+                    child: QrImageView(
+                      data: _inviteCode,
+                      version: QrVersions.auto,
+                      size: 160,
+                      backgroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SelectableText(
+                  _inviteCode,
+                  style: Theme.of(context).textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.bold, letterSpacing: 3),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Arkadaşlarınız bu 6 haneli kodu girerek gruba katılabilir.',
+                  textAlign: TextAlign.center,
+                ),
+                if (_isCreator) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _isRegenerating ? null : _regenerate,
+                    icon: _isRegenerating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Davet Kodunu Yenile'),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: _inviteCode),
+                        );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Davet kodu kopyalandı.'),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      label: const Text('Kopyala'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await SharePlus.instance.share(
+                          ShareParams(
+                            text:
+                                'Ortak uygulamasında "${widget.group.name}" grubuna '
+                                'katılmak için davet kodu: $_inviteCode',
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.share_rounded, size: 18),
+                      label: const Text('Paylaş'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

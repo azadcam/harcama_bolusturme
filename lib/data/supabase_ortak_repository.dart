@@ -455,6 +455,28 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<String> regenerateInviteCode(String groupId) async {
+    try {
+      final result = await _rpc(
+        'regenerate_invite_code',
+        params: {'target_group_id': groupId},
+      );
+      if (result is String && result.trim().isNotEmpty) {
+        return result.trim();
+      }
+      throw const OrtakException('Yeni davet kodu alınamadı.');
+    } on OrtakException {
+      rethrow;
+    } on PostgrestException catch (e) {
+      throw OrtakException(
+        e.message.isNotEmpty ? e.message : 'Davet kodu yenilenemedi.',
+      );
+    } catch (_) {
+      throw const OrtakException('Davet kodu yenilenemedi.');
+    }
+  }
+
+  @override
   Future<void> setGroupArchived({
     required String groupId,
     required bool isArchived,

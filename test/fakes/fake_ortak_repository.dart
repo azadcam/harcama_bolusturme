@@ -409,6 +409,43 @@ class FakeOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<String> regenerateInviteCode(String groupId) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    final index = groups.indexWhere((g) => g.id == groupId);
+    if (index < 0) throw const OrtakException('Grup bulunamadı.');
+    final group = groups[index];
+    if (group.createdBy != uid) {
+      throw const OrtakException(
+        'Davet kodunu yalnızca grup kurucusu yenileyebilir.',
+      );
+    }
+
+    String newCode;
+    do {
+      _counter++;
+      newCode = 'R${(10000 + _counter) % 90000 + 10000}'.substring(0, 6);
+    } while (newCode == group.inviteCode ||
+        groups.any((g) => g.inviteCode == newCode));
+
+    groups[index] = group.copyWith(inviteCode: newCode);
+    final me = profiles[uid];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'invite_code_regenerated',
+        description: '${me?.fullName ?? 'Üye'} grup davet kodunu yeniledi.',
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+    return newCode;
+  }
+
+  @override
   Future<void> setGroupArchived({
     required String groupId,
     required bool isArchived,
