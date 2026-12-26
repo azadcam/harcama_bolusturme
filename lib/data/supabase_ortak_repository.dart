@@ -9,6 +9,7 @@ import '../models/activity_log.dart';
 import '../models/expense_history.dart';
 import '../models/friendship.dart';
 import '../models/guest_claim_request.dart';
+import '../models/recurring_expense.dart';
 import '../models/settlement_request.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
@@ -417,6 +418,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
           .order('created_at', ascending: false);
       final claims = claimRows.map(GuestClaimRequest.fromMap).toList();
 
+      final recurringRows = await _requireClient
+          .from('recurring_expenses')
+          .select()
+          .eq('group_id', groupId)
+          .order('created_at', ascending: false);
+      final recurring = recurringRows.map(RecurringExpense.fromMap).toList();
+
       final userIds = <String>{
         ...members.map((m) => m.userId).whereType<String>(),
         ...claims.map((c) => c.requesterUserId),
@@ -442,6 +450,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
         memberProfiles: profiles,
         expenseHistory: history,
         guestClaimRequests: claims,
+        recurringExpenses: recurring,
       );
     } catch (error, stackTrace) {
       throw OrtakErrorMapper.map(
@@ -1046,6 +1055,149 @@ class SupabaseOrtakRepository implements OrtakRepository {
     }
   }
 
+  String _formatDateOnly(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<void> createRecurringExpense({
+    required String groupId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required RecurringFrequency frequency,
+    required int dayOfPeriod,
+    required SplitType splitType,
+    required List<RecurringSplitConfigItem> splitConfig,
+    required DateTime startDate,
+  }) async {
+    final uid = currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    if (totalKurus <= 0) {
+      throw const OrtakException(
+        'Tutar sıfırdan büyük olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    try {
+      await _requireClient.from('recurring_expenses').insert({
+        'group_id': groupId,
+        'payer_member_id': payerMemberId,
+        'title': title.trim(),
+        'total_amount': DebtSimplifier.fromKurus(totalKurus),
+        'category': category,
+        'frequency': frequency.value,
+        'day_of_period': dayOfPeriod,
+        'split_type': splitType.value,
+        'split_config': splitConfig.map((c) => c.toMap()).toList(),
+        'start_date': _formatDateOnly(startDate),
+        'is_active': true,
+        'created_by': uid,
+      });
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'createRecurringExpense',
+        fallbackMessage: 'Tekrarlayan gider şablonu oluşturulamadı.',
+      );
+    }
+  }
+
+  @override
+  Future<void> updateRecurringExpense({
+    required String groupId,
+    required String recurringId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required RecurringFrequency frequency,
+    required int dayOfPeriod,
+    required SplitType splitType,
+    required List<RecurringSplitConfigItem> splitConfig,
+    required DateTime startDate,
+  }) async {
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    if (totalKurus <= 0) {
+      throw const OrtakException(
+        'Tutar sıfırdan büyük olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    try {
+      await _requireClient
+          .from('recurring_expenses')
+          .update({
+            'payer_member_id': payerMemberId,
+            'title': title.trim(),
+            'total_amount': DebtSimplifier.fromKurus(totalKurus),
+            'category': category,
+            'frequency': frequency.value,
+            'day_of_period': dayOfPeriod,
+            'split_type': splitType.value,
+            'split_config': splitConfig.map((c) => c.toMap()).toList(),
+            'start_date': _formatDateOnly(startDate),
+          })
+          .eq('id', recurringId)
+          .eq('group_id', groupId);
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'updateRecurringExpense',
+        fallbackMessage: 'Tekrarlayan gider şablonu güncellenemedi.',
+      );
+    }
+  }
+
+  @override
+  Future<void> setRecurringExpenseActive({
+    required String groupId,
+    required String recurringId,
+    required bool isActive,
+  }) async {
+    try {
+      await _requireClient
+          .from('recurring_expenses')
+          .update({'is_active': isActive})
+          .eq('id', recurringId)
+          .eq('group_id', groupId);
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'setRecurringExpenseActive',
+        fallbackMessage: 'Tekrarlayan gider durumu güncellenemedi.',
+      );
+    }
+  }
+
+  @override
+  Future<int> generateDueRecurringExpenses(
+    String groupId, {
+    DateTime? asOfDate,
+  }) async {
+    try {
+      final result = await _rpc(
+        'generate_due_recurring_expenses',
+        params: {'target_group_id': groupId},
+      );
+      if (result is num) return result.toInt();
+      return 0;
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'generateDueRecurringExpenses',
+        fallbackMessage: 'Tekrarlayan giderler kontrol edilemedi.',
+      );
+    }
+  }
+
   @override
   Future<List<ActivityLog>> getAllActivityLogs() async {
     try {
@@ -1127,6 +1279,17 @@ class SupabaseOrtakRepository implements OrtakRepository {
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'guest_claim_requests',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'group_id',
+            value: groupId,
+          ),
+          callback: notify,
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'recurring_expenses',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
             column: 'group_id',

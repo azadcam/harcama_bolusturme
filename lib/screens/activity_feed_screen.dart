@@ -170,6 +170,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       'guest_claim_requested' => Icons.person_search_outlined,
       'guest_claim_approved' => Icons.verified_user_outlined,
       'guest_claim_rejected' => Icons.person_off_outlined,
+      'recurring_expense_generated' => Icons.autorenew_rounded,
       _ => Icons.notifications_none_rounded,
     };
   }

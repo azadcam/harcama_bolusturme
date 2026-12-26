@@ -1,5 +1,6 @@
 import 'expense_history.dart';
 import 'guest_claim_request.dart';
+import 'recurring_expense.dart';
 import 'user_profile.dart';
 
 enum SplitType {
@@ -144,6 +145,8 @@ class SharedExpense {
     this.updatedAt,
     this.deletedAt,
     this.deletedBy,
+    this.recurringId,
+    this.recurringPeriod,
   });
 
   final String id;
@@ -161,10 +164,13 @@ class SharedExpense {
   final DateTime? updatedAt;
   final DateTime? deletedAt;
   final String? deletedBy;
+  final String? recurringId;
+  final String? recurringPeriod;
 
   bool get isEdited => updatedAt != null;
   bool get isDeleted => deletedAt != null;
   bool get isActive => deletedAt == null;
+  bool get isRecurring => recurringId != null;
 
   factory SharedExpense.fromMap(Map<String, dynamic> map) {
     return SharedExpense(
@@ -189,6 +195,8 @@ class SharedExpense {
           ? null
           : DateTime.tryParse(map['deleted_at'] as String),
       deletedBy: map['deleted_by'] as String?,
+      recurringId: map['recurring_id'] as String?,
+      recurringPeriod: map['recurring_period'] as String?,
     );
   }
 
@@ -224,6 +232,8 @@ class SharedExpense {
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: clearDeleted ? null : (deletedAt ?? this.deletedAt),
       deletedBy: clearDeleted ? null : (deletedBy ?? this.deletedBy),
+      recurringId: recurringId,
+      recurringPeriod: recurringPeriod,
     );
   }
 }
@@ -264,6 +274,7 @@ class SharedGroupDetailData {
     required this.memberProfiles,
     this.expenseHistory = const [],
     this.guestClaimRequests = const [],
+    this.recurringExpenses = const [],
   });
 
   final SharedGroup group;
@@ -274,6 +285,7 @@ class SharedGroupDetailData {
   final Map<String, UserProfile> memberProfiles;
   final List<ExpenseHistoryEntry> expenseHistory;
   final List<GuestClaimRequest> guestClaimRequests;
+  final List<RecurringExpense> recurringExpenses;
 
   List<ExpenseHistoryEntry> historyForExpense(String expenseId) {
     final entries =
