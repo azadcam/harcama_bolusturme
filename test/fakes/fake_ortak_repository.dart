@@ -6,10 +6,12 @@ import 'package:harcama_bolusturme/models/expense.dart';
 import 'package:harcama_bolusturme/models/expense_history.dart';
 import 'package:harcama_bolusturme/models/friendship.dart';
 import 'package:harcama_bolusturme/models/guest_claim_request.dart';
+import 'package:harcama_bolusturme/models/recurring_expense.dart';
 import 'package:harcama_bolusturme/models/shared_group.dart';
 import 'package:harcama_bolusturme/models/user_profile.dart';
 import 'package:harcama_bolusturme/services/debt_simplifier.dart';
 import 'package:harcama_bolusturme/services/iban_helper.dart';
+import 'package:harcama_bolusturme/services/recurring_period_calculator.dart';
 
 class FakeOrtakRepository implements OrtakRepository {
   FakeOrtakRepository({bool signedInInitially = false}) {
@@ -57,6 +59,7 @@ class FakeOrtakRepository implements OrtakRepository {
   final List<ActivityLog> activityLogs = [];
   final List<ExpenseHistoryEntry> expenseHistory = [];
   final List<GuestClaimRequest> guestClaimRequests = [];
+  final List<RecurringExpense> recurringExpenses = [];
 
   final _authController = StreamController<String?>.broadcast();
   final Map<String, StreamController<void>> _groupStreams = {};
@@ -320,6 +323,9 @@ class FakeOrtakRepository implements OrtakRepository {
     final groupClaims =
         guestClaimRequests.where((c) => c.groupId == groupId).toList()
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final groupRecurring =
+        recurringExpenses.where((r) => r.groupId == groupId).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final memberProfiles = <String, UserProfile>{
       for (final m in groupMembers)
         if (m.userId != null && profiles.containsKey(m.userId))
@@ -337,6 +343,7 @@ class FakeOrtakRepository implements OrtakRepository {
       memberProfiles: memberProfiles,
       expenseHistory: groupHistory,
       guestClaimRequests: groupClaims,
+      recurringExpenses: groupRecurring,
     );
   }
 
@@ -1588,6 +1595,195 @@ class FakeOrtakRepository implements OrtakRepository {
       ),
     );
     _notifyGroup(claim.groupId);
+  }
+
+  @override
+  Future<void> createRecurringExpense({
+    required String groupId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required RecurringFrequency frequency,
+    required int dayOfPeriod,
+    required SplitType splitType,
+    required List<RecurringSplitConfigItem> splitConfig,
+    required DateTime startDate,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    if (title.trim().isEmpty || totalKurus <= 0 || splitConfig.isEmpty) {
+      throw const OrtakException(
+        'Geçerli başlık, tutar ve katılımcı bilgisi girin.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final template = RecurringExpense(
+      id: _nextId('rec'),
+      groupId: groupId,
+      payerMemberId: payerMemberId,
+      title: title.trim(),
+      totalAmount: DebtSimplifier.fromKurus(totalKurus),
+      category: category,
+      frequency: frequency,
+      dayOfPeriod: dayOfPeriod,
+      splitType: splitType,
+      splitConfig: splitConfig,
+      startDate: DateTime(startDate.year, startDate.month, startDate.day),
+      isActive: true,
+      createdBy: uid,
+      createdAt: DateTime.now(),
+    );
+    RecurringPeriodCalculator.computeSplits(template);
+    recurringExpenses.insert(0, template);
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<void> updateRecurringExpense({
+    required String groupId,
+    required String recurringId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required RecurringFrequency frequency,
+    required int dayOfPeriod,
+    required SplitType splitType,
+    required List<RecurringSplitConfigItem> splitConfig,
+    required DateTime startDate,
+  }) async {
+    final idx = recurringExpenses.indexWhere(
+      (r) => r.id == recurringId && r.groupId == groupId,
+    );
+    if (idx < 0) {
+      throw const OrtakException(
+        'Tekrarlayan gider şablonu bulunamadı.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+    final totalKurus = DebtSimplifier.toKurus(totalAmount);
+    final updated = recurringExpenses[idx].copyWith(
+      payerMemberId: payerMemberId,
+      title: title.trim(),
+      totalAmount: DebtSimplifier.fromKurus(totalKurus),
+      category: category,
+      frequency: frequency,
+      dayOfPeriod: dayOfPeriod,
+      splitType: splitType,
+      splitConfig: splitConfig,
+      startDate: DateTime(startDate.year, startDate.month, startDate.day),
+    );
+    RecurringPeriodCalculator.computeSplits(updated);
+    // Yalnızca şablon güncellenir; geçmiş üretilmiş harcamalar değişmez.
+    recurringExpenses[idx] = updated;
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<void> setRecurringExpenseActive({
+    required String groupId,
+    required String recurringId,
+    required bool isActive,
+  }) async {
+    final idx = recurringExpenses.indexWhere(
+      (r) => r.id == recurringId && r.groupId == groupId,
+    );
+    if (idx < 0) {
+      throw const OrtakException(
+        'Tekrarlayan gider şablonu bulunamadı.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+    recurringExpenses[idx] = recurringExpenses[idx].copyWith(
+      isActive: isActive,
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
+  Future<int> generateDueRecurringExpenses(
+    String groupId, {
+    DateTime? asOfDate,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    final today = asOfDate ?? DateTime.now();
+    var createdCount = 0;
+
+    final templates = recurringExpenses
+        .where((r) => r.groupId == groupId && r.isActive)
+        .toList();
+    for (final template in templates) {
+      final duePeriods = RecurringPeriodCalculator.duePeriods(
+        template,
+        asOfDate: today,
+      );
+      if (duePeriods.isEmpty) continue;
+      final splitDrafts = RecurringPeriodCalculator.computeSplits(template);
+      final totalKurus = DebtSimplifier.toKurus(template.totalAmount);
+
+      for (final period in duePeriods) {
+        final alreadyExists = expenses.any(
+          (e) =>
+              e.recurringId == template.id &&
+              e.recurringPeriod == period.periodKey,
+        );
+        if (alreadyExists) continue;
+
+        final expenseId = _nextId('e');
+        expenses.insert(
+          0,
+          SharedExpense(
+            id: expenseId,
+            groupId: groupId,
+            payerMemberId: template.payerMemberId,
+            title: template.title,
+            totalAmount: DebtSimplifier.fromKurus(totalKurus),
+            category: template.category,
+            splitType: template.splitType,
+            date: period.dueDate,
+            isSettlement: false,
+            createdBy: template.createdBy ?? uid,
+            createdAt: DateTime.now(),
+            recurringId: template.id,
+            recurringPeriod: period.periodKey,
+          ),
+        );
+        for (final s in splitDrafts) {
+          splits.add(
+            SharedExpenseSplit(
+              id: _nextId('s'),
+              expenseId: expenseId,
+              memberId: s.memberId,
+              shareAmount: DebtSimplifier.fromKurus(
+                DebtSimplifier.toKurus(s.shareAmount),
+              ),
+              sharePercent: s.sharePercent,
+            ),
+          );
+        }
+        activityLogs.insert(
+          0,
+          ActivityLog(
+            id: _nextId('a'),
+            groupId: groupId,
+            actorName: profiles[uid]?.fullName ?? 'Sistem',
+            actionType: 'recurring_expense_generated',
+            description:
+                '"${template.title}" tekrarlayan gideri (${period.periodKey}) oluşturuldu.',
+            amount: DebtSimplifier.fromKurus(totalKurus),
+            createdAt: DateTime.now(),
+          ),
+        );
+        createdCount++;
+      }
+    }
+    if (createdCount > 0) {
+      _notifyGroup(groupId);
+    }
+    return createdCount;
   }
 
   @override

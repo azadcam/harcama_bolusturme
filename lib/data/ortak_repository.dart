@@ -1,5 +1,6 @@
 import '../models/activity_log.dart';
 import '../models/friendship.dart';
+import '../models/recurring_expense.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
 
@@ -125,6 +126,42 @@ abstract class OrtakRepository {
   });
   Future<void> approveGuestClaim(String claimId);
   Future<void> rejectGuestClaim(String claimId);
+
+  // Tekrarlayan Harcamalar
+  Future<void> createRecurringExpense({
+    required String groupId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required RecurringFrequency frequency,
+    required int dayOfPeriod,
+    required SplitType splitType,
+    required List<RecurringSplitConfigItem> splitConfig,
+    required DateTime startDate,
+  });
+  Future<void> updateRecurringExpense({
+    required String groupId,
+    required String recurringId,
+    required String payerMemberId,
+    required String title,
+    required double totalAmount,
+    required String category,
+    required RecurringFrequency frequency,
+    required int dayOfPeriod,
+    required SplitType splitType,
+    required List<RecurringSplitConfigItem> splitConfig,
+    required DateTime startDate,
+  });
+  Future<void> setRecurringExpenseActive({
+    required String groupId,
+    required String recurringId,
+    required bool isActive,
+  });
+  Future<int> generateDueRecurringExpenses(
+    String groupId, {
+    DateTime? asOfDate,
+  });
 
   // Aktivite Akışı & Realtime
   Future<List<ActivityLog>> getAllActivityLogs();

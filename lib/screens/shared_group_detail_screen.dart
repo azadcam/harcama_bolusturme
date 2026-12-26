@@ -16,6 +16,7 @@ import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
 import '../widgets/receipt_image_viewer.dart';
 import '../widgets/shared_settlement_view.dart';
+import 'recurring_expenses_screen.dart';
 import 'shared_add_expense_screen.dart';
 import 'shared_stats_screen.dart';
 
@@ -37,16 +38,31 @@ class SharedGroupDetailScreen extends StatefulWidget {
 class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
   SharedGroupDetailData? _data;
   bool _isLoading = true;
+  bool _hasGeneratedRecurring = false;
   String? _errorMessage;
   StreamSubscription<void>? _realtimeSub;
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _initLoad();
     _realtimeSub = widget.repository
         .watchGroupChanges(widget.initialGroup.id)
         .listen((_) => _loadData());
+  }
+
+  Future<void> _initLoad() async {
+    if (!_hasGeneratedRecurring) {
+      _hasGeneratedRecurring = true;
+      try {
+        await widget.repository.generateDueRecurringExpenses(
+          widget.initialGroup.id,
+        );
+      } catch (_) {
+        // Eksik dönem kontrolü başarısız olursa grup ekranının açılmasını engelleme.
+      }
+    }
+    await _loadData();
   }
 
   @override
@@ -579,6 +595,20 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     }
   }
 
+  Future<void> _openRecurringExpenses() async {
+    final data = _data;
+    if (data == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RecurringExpensesScreen(
+          group: data.group,
+          repository: widget.repository,
+        ),
+      ),
+    );
+    await _loadData();
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = _data;
@@ -605,6 +635,8 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                 tooltip: 'Grup ayarları',
                 onSelected: (value) {
                   switch (value) {
+                    case 'recurring':
+                      _openRecurringExpenses();
                     case 'transfer':
                       _showTransferOwnershipDialog();
                     case 'archive':
@@ -620,6 +652,10 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                     (m) => m.userId == uid && m.isActive,
                   );
                   return [
+                    const PopupMenuItem(
+                      value: 'recurring',
+                      child: Text('Tekrarlayan Giderler'),
+                    ),
                     if (isCreator)
                       const PopupMenuItem(
                         value: 'transfer',
