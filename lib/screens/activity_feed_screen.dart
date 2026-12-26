@@ -34,6 +34,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
 
   List<ActivityLog> _logs = const [];
   List<_PendingApprovalItem> _pendingApprovals = const [];
+  final Set<String> _processingIds = {};
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -58,7 +59,8 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
           for (final req in detail.settlementRequests) {
             if (!req.isPending) continue;
             final toMember = memberMap[req.toMemberId];
-            if (toMember?.userId == uid) {
+            final fromMember = memberMap[req.fromMemberId];
+            if (toMember?.userId == uid && fromMember?.userId != uid) {
               pending.add(
                 _PendingApprovalItem(
                   groupName: detail.group.name,
@@ -88,6 +90,8 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
   }
 
   Future<void> _approve(SettlementRequestInfo request) async {
+    if (_processingIds.contains(request.id)) return;
+    setState(() => _processingIds.add(request.id));
     try {
       await widget.repository.approveSettlementRequest(request.id);
       if (!mounted) return;
@@ -99,10 +103,16 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() => _processingIds.remove(request.id));
+      }
     }
   }
 
   Future<void> _reject(SettlementRequestInfo request) async {
+    if (_processingIds.contains(request.id)) return;
+    setState(() => _processingIds.add(request.id));
     try {
       await widget.repository.rejectSettlementRequest(request.id);
       if (!mounted) return;
@@ -114,6 +124,10 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() => _processingIds.remove(request.id));
+      }
     }
   }
 
@@ -222,12 +236,22 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
                                     TextButton(
-                                      onPressed: () => _reject(item.request),
+                                      onPressed:
+                                          _processingIds.contains(
+                                            item.request.id,
+                                          )
+                                          ? null
+                                          : () => _reject(item.request),
                                       child: const Text('Reddet'),
                                     ),
                                     const SizedBox(width: 8),
                                     FilledButton(
-                                      onPressed: () => _approve(item.request),
+                                      onPressed:
+                                          _processingIds.contains(
+                                            item.request.id,
+                                          )
+                                          ? null
+                                          : () => _approve(item.request),
                                       child: const Text('Onayla'),
                                     ),
                                   ],

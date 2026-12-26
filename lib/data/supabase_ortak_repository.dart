@@ -699,23 +699,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   Future<void> rejectSettlementRequest(String requestId) async {
     try {
-      final actor = await _currentDisplayName();
-      final reqRow = await _requireClient
-          .from('settlement_requests')
-          .update({
-            'status': 'rejected',
-            'resolved_at': DateTime.now().toIso8601String(),
-          })
-          .eq('id', requestId)
-          .select()
-          .single();
-      final request = SettlementRequest.fromMap(reqRow);
-      await _logActivity(
-        groupId: request.groupId,
-        actorName: actor,
-        actionType: 'settlement_rejected',
-        description: '$actor ödeme talebini reddetti.',
-        amount: request.amount,
+      await _rpc(
+        'reject_settlement_request',
+        params: {'p_request_id': requestId},
+      );
+    } on PostgrestException catch (e) {
+      throw OrtakException(
+        e.message.isNotEmpty ? e.message : 'Ödeme talebi reddedilemedi.',
       );
     } catch (_) {
       throw const OrtakException('Ödeme talebi reddedilemedi.');

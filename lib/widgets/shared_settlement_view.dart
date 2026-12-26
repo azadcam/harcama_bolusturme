@@ -10,7 +10,7 @@ import '../services/formatters.dart';
 import '../services/iban_helper.dart';
 import '../theme/app_theme.dart';
 
-class SharedSettlementView extends StatelessWidget {
+class SharedSettlementView extends StatefulWidget {
   const SharedSettlementView({
     super.key,
     required this.data,
@@ -22,13 +22,20 @@ class SharedSettlementView extends StatelessWidget {
   final OrtakRepository repository;
   final Future<void> Function() onChanged;
 
+  @override
+  State<SharedSettlementView> createState() => _SharedSettlementViewState();
+}
+
+class _SharedSettlementViewState extends State<SharedSettlementView> {
+  final Set<String> _processingIds = {};
+
   Future<void> _openPaySheet(
     BuildContext context,
     SharedDebtTransfer transfer,
   ) async {
     final creditorProfile = transfer.toMember.userId == null
         ? null
-        : data.memberProfiles[transfer.toMember.userId!];
+        : widget.data.memberProfiles[transfer.toMember.userId!];
 
     await showModalBottomSheet<void>(
       context: context,
@@ -38,8 +45,8 @@ class SharedSettlementView extends StatelessWidget {
         transfer: transfer,
         creditorProfile: creditorProfile,
         onMarkPaid: () async {
-          await repository.createSettlementRequest(
-            groupId: data.group.id,
+          await widget.repository.createSettlementRequest(
+            groupId: widget.data.group.id,
             fromMemberId: transfer.fromMember.id,
             toMemberId: transfer.toMember.id,
             amount: transfer.amount,
@@ -47,7 +54,7 @@ class SharedSettlementView extends StatelessWidget {
           if (sheetContext.mounted) {
             Navigator.of(sheetContext).pop();
           }
-          await onChanged();
+          await widget.onChanged();
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -68,7 +75,7 @@ class SharedSettlementView extends StatelessWidget {
   ) async {
     final myProfile = transfer.toMember.userId == null
         ? null
-        : data.memberProfiles[transfer.toMember.userId!];
+        : widget.data.memberProfiles[transfer.toMember.userId!];
     final ibanLine = myProfile != null && myProfile.hasIban
         ? '\nIBAN: ${IbanHelper.format(myProfile.iban!)}'
               '${myProfile.bankName == null ? '' : '\nBanka: ${myProfile.bankName}'}'
@@ -78,7 +85,7 @@ class SharedSettlementView extends StatelessWidget {
     await SharePlus.instance.share(
       ShareParams(
         text:
-            'Merhaba ${transfer.fromMember.displayName}, "${data.group.name}" '
+            'Merhaba ${transfer.fromMember.displayName}, "${widget.data.group.name}" '
             'grubunda ${formatCurrency(transfer.amount)} tutarında bakiyen '
             'bulunuyor. Müsait olduğunda gönderebilir misin?$ibanLine',
       ),
@@ -89,35 +96,68 @@ class SharedSettlementView extends StatelessWidget {
     BuildContext context,
     SettlementRequestInfo request,
   ) async {
-    await repository.approveSettlementRequest(request.id);
-    await onChanged();
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Ödeme onaylandı ve borç güncellendi.')),
-    );
+    if (_processingIds.contains(request.id)) return;
+    setState(() => _processingIds.add(request.id));
+    try {
+      await widget.repository.approveSettlementRequest(request.id);
+      await widget.onChanged();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ödeme onaylandı ve borç güncellendi.')),
+      );
+    } on OrtakException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _processingIds.remove(request.id));
+      }
+    }
   }
 
   Future<void> _rejectRequest(
     BuildContext context,
     SettlementRequestInfo request,
   ) async {
-    await repository.rejectSettlementRequest(request.id);
-    await onChanged();
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Ödeme talebi reddedildi.')));
+    if (_processingIds.contains(request.id)) return;
+    setState(() => _processingIds.add(request.id));
+    try {
+      await widget.repository.rejectSettlementRequest(request.id);
+      await widget.onChanged();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Ödeme talebi reddedildi.')));
+    } on OrtakException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _processingIds.remove(request.id));
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final data = widget.data;
     final theme = Theme.of(context);
     final summary = DebtSimplifier.simplifyShared(
       members: data.members,
       expenses: data.expenses,
       splits: data.splits,
     );
-    final uid = repository.currentUserId;
+    final uid = widget.repository.currentUserId;
     final memberMap = {for (final m in data.members) m.id: m};
     final pendingRequests = data.settlementRequests
         .where((r) => r.isPending)
@@ -137,7 +177,9 @@ class SharedSettlementView extends StatelessWidget {
           ...pendingRequests.map((req) {
             final from = memberMap[req.fromMemberId];
             final to = memberMap[req.toMemberId];
-            final amCreditor = to?.userId != null && to?.userId == uid;
+            final amCreditor =
+                uid != null && to?.userId == uid && from?.userId != uid;
+            final isBusy = _processingIds.contains(req.id);
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Card(
@@ -173,12 +215,16 @@ class SharedSettlementView extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             TextButton(
-                              onPressed: () => _rejectRequest(context, req),
+                              onPressed: isBusy
+                                  ? null
+                                  : () => _rejectRequest(context, req),
                               child: const Text('Reddet'),
                             ),
                             const SizedBox(width: 8),
                             FilledButton(
-                              onPressed: () => _approveRequest(context, req),
+                              onPressed: isBusy
+                                  ? null
+                                  : () => _approveRequest(context, req),
                               child: const Text('Onayla'),
                             ),
                           ],
