@@ -48,7 +48,7 @@ void main() {
     await tester.tap(percentTab);
     await tester.pumpAndSettle();
 
-    // Geçersiz toplam (%40 + %40 = %80)
+    // Geçersiz toplam (%40 + %40 = %80) -> kalan yüzde gösterilir ve Kaydet pasif olur
     await tester.scrollUntilVisible(
       find.widgetWithText(TextFormField, 'Ali Yılmaz yüzdesi (%)'),
       200,
@@ -62,18 +62,20 @@ void main() {
       find.widgetWithText(TextFormField, 'Ayşe Demir yüzdesi (%)'),
       '40',
     );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kalan yüzde: %20,00'), findsOneWidget);
+
     await tester.scrollUntilVisible(
       find.text('Kaydet'),
       200,
       scrollable: listScrollable,
     );
-    await tester.tap(find.text('Kaydet'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Yüzdelerin toplamı %100'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    final disabledButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Kaydet'),
+    );
+    expect(disabledButton.onPressed, isNull);
 
-    // Geçerli toplam (%60 + %40 = %100)
+    // Geçerli toplam (%60 + %40 = %100) -> Kaydet aktif olur ve kaydeder
     await tester.scrollUntilVisible(
       find.widgetWithText(TextFormField, 'Ayşe Demir yüzdesi (%)'),
       -200,
@@ -87,11 +89,18 @@ void main() {
       find.widgetWithText(TextFormField, 'Ayşe Demir yüzdesi (%)'),
       '40',
     );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kalan yüzde: %0,00'), findsOneWidget);
+
     await tester.scrollUntilVisible(
       find.text('Kaydet'),
       200,
       scrollable: listScrollable,
     );
+    final enabledButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Kaydet'),
+    );
+    expect(enabledButton.onPressed, isNotNull);
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
 
