@@ -11,6 +11,7 @@ import '../services/theme_controller.dart';
 import '../services/user_data_export_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ortak_error_view.dart';
+import '../widgets/ortak_state_views.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -225,7 +226,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Profil')),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const OrtakSkeletonLoader()
           : _errorMessage != null
           ? OrtakErrorView(
               message: _errorMessage!,
