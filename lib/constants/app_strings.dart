@@ -1,0 +1,39 @@
+/// Uygulama genelindeki sade, suçlayıcı olmayan merkezi Türkçe mikro metinler.
+abstract final class AppStrings {
+  // Uygulama ve sekmeler
+  static const String appName = 'Ortak';
+  static const String navGroups = 'Gruplar';
+  static const String navFeed = 'Akış';
+  static const String navFriends = 'Arkadaşlar';
+  static const String navProfile = 'Profil';
+  static const String quickAddExpenseTooltip = 'Hızlı Harcama Ekle';
+
+  // Özet ve bakiye durumları (suçlayıcı olmayan doğal ton)
+  static const String overallSummary = 'Genel Durum';
+  static const String totalReceivable = 'Toplam Alacak';
+  static const String totalDebt = 'Toplam Borç';
+  static const String receivableStatus = 'Alacaklı';
+  static const String debtorStatus = 'Ödemen var';
+  static const String settledStatus = 'Dengede';
+  static const String pendingApprovalStatus = 'Onay Bekliyor';
+  static const String paymentWaiting = 'Ödeme bekleniyor';
+  static const String partialPaymentStatus = 'Kısmi Ödeme';
+  static const String editedLabel = 'Düzenlendi';
+
+  // Aksiyonlar
+  static const String pay = 'Öde';
+  static const String remind = 'Hatırlat';
+  static const String approve = 'Onayla';
+  static const String reject = 'Reddet';
+  static const String retry = 'Tekrar Dene';
+  static const String copyIban = "IBAN'ı Kopyala";
+  static const String copyAmount = 'Tutarı Kopyala';
+  static const String copied = 'Kopyalandı';
+
+  // Uyarılar ve bilgilendirmeler
+  static const String ibanNameMatchWarning =
+      'Transfer öncesi alıcı adının banka ekranıyla eşleştiğini kontrol edin.';
+  static const String allSettled = 'Tüm hesaplar dengede!';
+  static const String remainingDebtLabel = 'Kalan borç';
+  static const String lastUsedGroup = 'Son kullanılan';
+}

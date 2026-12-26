@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/friendship.dart';
 import '../models/shared_group.dart';
@@ -8,6 +9,7 @@ import '../services/formatters.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
+import '../widgets/status_badge.dart';
 import 'shared_group_detail_screen.dart';
 
 class SharedGroupsScreen extends StatefulWidget {
@@ -181,7 +183,9 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
                     net: netTotal,
                   ),
                   const SizedBox(height: 16),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       ChoiceChip(
                         label: const Text('Aktif'),
@@ -189,7 +193,6 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
                         onSelected: (_) =>
                             setState(() => _showArchived = false),
                       ),
-                      const SizedBox(width: 8),
                       ChoiceChip(
                         label: const Text('Arşivlenmiş'),
                         selected: _showArchived,
@@ -259,90 +262,113 @@ class _OverallSummaryCard extends StatelessWidget {
         ? negColor
         : theme.colorScheme.onSurface;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Genel Durum',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${netKurus > 0 ? '+' : ''}${formatCurrency(net)}',
-              style: AppTheme.tabularStyle(
-                theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: netColor,
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Toplam Alacak',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatCurrency(receivable),
-                        style: AppTheme.tabularStyle(
-                          TextStyle(
-                            color: posColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    ],
+    final badge = netKurus > 0
+        ? OrtakStatusBadge.receivable(compact: true)
+        : netKurus < 0
+        ? OrtakStatusBadge.debt(compact: true)
+        : OrtakStatusBadge.settled(compact: true);
+    final formattedNet = '${netKurus > 0 ? '+' : ''}${formatCurrency(net)}';
+
+    return Semantics(
+      container: true,
+      label:
+          '${AppStrings.overallSummary}: $formattedNet. '
+          '${AppStrings.totalReceivable}: ${formatCurrency(receivable)}. '
+          '${AppStrings.totalDebt}: ${formatCurrency(debt)}.',
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    AppStrings.overallSummary,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
+                  badge,
+                ],
+              ),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  formattedNet,
+                  style: AppTypography.amountLarge(context, color: netColor),
                 ),
-                Container(
-                  width: 1,
-                  height: 32,
-                  color: theme.dividerTheme.color,
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 16),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Toplam Borç',
+                          AppStrings.totalReceivable,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          formatCurrency(debt),
-                          style: AppTheme.tabularStyle(
-                            TextStyle(
-                              color: negColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            formatCurrency(receivable),
+                            style: AppTypography.amountSmall(
+                              context,
+                              color: posColor,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                  Container(
+                    width: 1,
+                    height: 32,
+                    color: theme.dividerTheme.color,
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            AppStrings.totalDebt,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              formatCurrency(debt),
+                              style: AppTypography.amountSmall(
+                                context,
+                                color: negColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -377,62 +403,77 @@ class _GroupCard extends StatelessWidget {
         ? '+${formatCurrency(myBalance)}'
         : balanceKurus < 0
         ? formatCurrency(myBalance)
-        : 'Dengede';
+        : AppStrings.settledStatus;
+    final badge = balanceKurus > 0
+        ? OrtakStatusBadge.receivable(compact: true)
+        : balanceKurus < 0
+        ? OrtakStatusBadge.debt(compact: true)
+        : OrtakStatusBadge.settled(compact: true);
+    final semanticStatus = balanceKurus > 0
+        ? '${AppStrings.receivableStatus}: $balanceLabel'
+        : balanceKurus < 0
+        ? '${AppStrings.debtorStatus}: $balanceLabel'
+        : AppStrings.settledStatus;
 
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
+    return Semantics(
+      button: true,
+      label:
+          '${data.group.name}, $semanticStatus, toplam ${formatCurrency(totalExpense)}',
+      child: Card(
+        child: InkWell(
+          borderRadius: AppRadii.cardBorder,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
                       data.group.name,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ),
-                  Text(
-                    balanceLabel,
-                    style: AppTheme.tabularStyle(
-                      TextStyle(
+                    Text(
+                      balanceLabel,
+                      style: AppTypography.amountSmall(
+                        context,
                         color: balanceColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  MemberAvatarStack(
-                    names:
-                        (data.members.where((m) => m.isActive).isNotEmpty
-                                ? data.members.where((m) => m.isActive)
-                                : data.members)
-                            .map((m) => m.displayName)
-                            .toList(),
-                  ),
-                  Text(
-                    'Toplam: ${formatCurrency(totalExpense)}',
-                    style: AppTheme.tabularStyle(
-                      theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                badge,
+                const SizedBox(height: AppSpacing.md - 2),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    MemberAvatarStack(
+                      names:
+                          (data.members.where((m) => m.isActive).isNotEmpty
+                                  ? data.members.where((m) => m.isActive)
+                                  : data.members)
+                              .map((m) => m.displayName)
+                              .toList(),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                    Text(
+                      'Toplam: ${formatCurrency(totalExpense)}',
+                      style: AppTypography.mutedCaption(context),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
