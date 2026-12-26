@@ -3,10 +3,13 @@ import '../models/friendship.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
 
+enum OrtakErrorType { network, permission, validation, notFound, unexpected }
+
 class OrtakException implements Exception {
-  const OrtakException(this.message);
+  const OrtakException(this.message, {this.type = OrtakErrorType.unexpected});
 
   final String message;
+  final OrtakErrorType type;
 
   @override
   String toString() => message;

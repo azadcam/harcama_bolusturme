@@ -11,6 +11,7 @@ import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
+import '../widgets/ortak_error_view.dart';
 import '../widgets/receipt_image_viewer.dart';
 import '../widgets/shared_settlement_view.dart';
 import 'shared_add_expense_screen.dart';
@@ -365,7 +366,13 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
         body: _isLoading
             ? const FintechSkeletonList()
             : _errorMessage != null || data == null
-            ? Center(child: Text(_errorMessage ?? 'Veri yüklenemedi.'))
+            ? OrtakErrorView(
+                message: _errorMessage ?? 'Veri yüklenemedi.',
+                onRetry: () {
+                  setState(() => _isLoading = true);
+                  _loadData();
+                },
+              )
             : TabBarView(
                 children: [
                   _buildExpensesTab(data),
