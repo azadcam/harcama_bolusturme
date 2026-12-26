@@ -315,6 +315,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
           .from('expenses')
           .select()
           .eq('group_id', groupId)
+          .isFilter('deleted_at', null)
           .order('date', ascending: false)
           .order('created_at', ascending: false);
       final expenses = expenseRows.map(SharedExpense.fromMap).toList();
@@ -638,20 +639,15 @@ class SupabaseOrtakRepository implements OrtakRepository {
     required String expenseId,
   }) async {
     try {
-      final actor = await _currentDisplayName();
-      await _requireClient
-          .from('expenses')
-          .delete()
-          .eq('id', expenseId)
-          .eq('group_id', groupId);
-      await _logActivity(
-        groupId: groupId,
-        actorName: actor,
-        actionType: 'expense_deleted',
-        description: '$actor bir harcamayı sildi.',
+      await _rpc('cancel_expense', params: {'p_expense_id': expenseId});
+    } on PostgrestException catch (e) {
+      throw OrtakException(
+        e.message.isNotEmpty
+            ? e.message
+            : 'Harcama iptal edilirken bir hata oluştu.',
       );
     } catch (_) {
-      throw const OrtakException('Harcama silinirken bir hata oluştu.');
+      throw const OrtakException('Harcama iptal edilirken bir hata oluştu.');
     }
   }
 
