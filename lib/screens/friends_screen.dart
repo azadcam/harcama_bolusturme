@@ -5,6 +5,7 @@ import '../models/friendship.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
 import '../widgets/fintech_widgets.dart';
+import '../widgets/ortak_error_view.dart';
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({
@@ -28,6 +29,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   bool _isLoading = true;
   bool _isSearching = false;
   String? _searchError;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -51,11 +53,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
           (id) => !friends.any((f) => f.friendId == id),
         );
         _isLoading = false;
+        _errorMessage = null;
       });
     } on OrtakException catch (e) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
-      _showSnack(e.message, isError: true);
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.message;
+      });
     }
   }
 
@@ -163,6 +168,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
       appBar: AppBar(title: const Text('Arkadaşlar')),
       body: _isLoading
           ? const FintechSkeletonList()
+          : _errorMessage != null
+          ? OrtakErrorView(
+              message: _errorMessage!,
+              onRetry: () {
+                setState(() => _isLoading = true);
+                _loadFriends();
+              },
+            )
           : RefreshIndicator(
               onRefresh: _loadFriends,
               child: ListView(

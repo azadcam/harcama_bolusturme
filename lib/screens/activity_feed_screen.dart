@@ -7,6 +7,7 @@ import '../models/shared_group.dart';
 import '../services/formatters.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
+import '../widgets/ortak_error_view.dart';
 
 class ActivityFeedScreen extends StatefulWidget {
   const ActivityFeedScreen({super.key, required this.repository});
@@ -155,24 +156,12 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       body: _isLoading
           ? const FintechSkeletonList()
           : _errorMessage != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_errorMessage!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () {
-                        setState(() => _isLoading = true);
-                        _loadData();
-                      },
-                      child: const Text('Tekrar Dene'),
-                    ),
-                  ],
-                ),
-              ),
+          ? OrtakErrorView(
+              message: _errorMessage!,
+              onRetry: () {
+                setState(() => _isLoading = true);
+                _loadData();
+              },
             )
           : (_logs.isEmpty && _pendingApprovals.isEmpty)
           ? const FintechEmptyState(

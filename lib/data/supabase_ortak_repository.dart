@@ -12,6 +12,7 @@ import '../models/shared_group.dart';
 import '../models/user_profile.dart';
 import '../services/debt_simplifier.dart';
 import '../services/iban_helper.dart';
+import '../services/ortak_error_mapper.dart';
 import 'ortak_repository.dart';
 
 typedef RpcInvoker = Future<dynamic> Function(
@@ -98,13 +99,14 @@ class SupabaseOrtakRepository implements OrtakRepository {
         );
       }
       return profile;
-    } on AuthException catch (e) {
-      throw OrtakException(_mapAuthError(e));
     } on OrtakException {
       rethrow;
-    } catch (_) {
-      throw const OrtakException(
-        'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'signIn',
+        fallbackMessage: 'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
       );
     }
   }
@@ -132,11 +134,15 @@ class SupabaseOrtakRepository implements OrtakRepository {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
       return null;
-    } on AuthException catch (e) {
-      throw OrtakException(_mapAuthError(e));
-    } catch (_) {
-      throw const OrtakException(
-        'Kayıt sırasında bir hata oluştu. Lütfen tekrar deneyin.',
+    } on OrtakException {
+      rethrow;
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'signUp',
+        fallbackMessage:
+            'Kayıt sırasında bir hata oluştu. Lütfen tekrar deneyin.',
       );
     }
   }
@@ -145,8 +151,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
   Future<void> signOut() async {
     try {
       await _requireClient.auth.signOut();
-    } catch (_) {
-      throw const OrtakException('Çıkış yapılırken bir hata oluştu.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'signOut',
+        fallbackMessage: 'Çıkış yapılırken bir hata oluştu.',
+      );
     }
   }
 
@@ -162,8 +173,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
           .maybeSingle();
       if (row == null) return null;
       return UserProfile.fromMap(row);
-    } catch (_) {
-      throw const OrtakException('Profil bilgileri alınamadı.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'getMyProfile',
+        fallbackMessage: 'Profil bilgileri alınamadı.',
+      );
     }
   }
 
@@ -208,8 +224,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
       return UserProfile.fromMap(updated);
     } on OrtakException {
       rethrow;
-    } catch (_) {
-      throw const OrtakException('Profil güncellenirken bir hata oluştu.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'updateMyProfile',
+        fallbackMessage: 'Profil güncellenirken bir hata oluştu.',
+      );
     }
   }
 
@@ -226,8 +247,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         );
       }
       return null;
-    } catch (_) {
-      throw const OrtakException('Kullanıcı aranırken bir hata oluştu.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'searchUserByCode',
+        fallbackMessage: 'Kullanıcı aranırken bir hata oluştu.',
+      );
     }
   }
 
@@ -241,8 +267,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
             (row) => Friendship.fromMap(Map<String, dynamic>.from(row as Map)),
           )
           .toList();
-    } catch (_) {
-      throw const OrtakException('Arkadaş listesi yüklenemedi.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'getFriends',
+        fallbackMessage: 'Arkadaş listesi yüklenemedi.',
+      );
     }
   }
 
@@ -258,13 +289,26 @@ class SupabaseOrtakRepository implements OrtakRepository {
         'user_id': uid,
         'friend_id': friendUserId,
       });
-    } on PostgrestException catch (e) {
+    } on PostgrestException catch (e, stackTrace) {
       if (e.code == '23505') {
-        throw const OrtakException('Bu kullanıcı zaten arkadaş listenizde.');
+        throw const OrtakException(
+          'Bu kullanıcı zaten arkadaş listenizde.',
+          type: OrtakErrorType.validation,
+        );
       }
-      throw const OrtakException('Arkadaş eklenirken bir hata oluştu.');
-    } catch (_) {
-      throw const OrtakException('Arkadaş eklenirken bir hata oluştu.');
+      throw OrtakErrorMapper.map(
+        e,
+        stackTrace,
+        context: 'addFriendByUserId',
+        fallbackMessage: 'Arkadaş eklenirken bir hata oluştu.',
+      );
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'addFriendByUserId',
+        fallbackMessage: 'Arkadaş eklenirken bir hata oluştu.',
+      );
     }
   }
 
@@ -272,8 +316,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
   Future<void> removeFriend(String friendshipId) async {
     try {
       await _requireClient.from('friendships').delete().eq('id', friendshipId);
-    } catch (_) {
-      throw const OrtakException('Arkadaş silinirken bir hata oluştu.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'removeFriend',
+        fallbackMessage: 'Arkadaş silinirken bir hata oluştu.',
+      );
     }
   }
 
@@ -297,8 +346,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
       return details;
     } on OrtakException {
       rethrow;
-    } catch (_) {
-      throw const OrtakException('Gruplar yüklenirken bir hata oluştu.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'getGroupsWithDetails',
+        fallbackMessage: 'Gruplar yüklenirken bir hata oluştu.',
+      );
     }
   }
 
@@ -372,8 +426,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         settlementRequests: requests,
         memberProfiles: profiles,
       );
-    } catch (_) {
-      throw const OrtakException('Grup detayları alınamadı.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'getGroupDetail',
+        fallbackMessage: 'Grup detayları alınamadı.',
+      );
     }
   }
 
@@ -430,8 +489,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
       return group;
     } on OrtakException {
       rethrow;
-    } catch (_) {
-      throw const OrtakException('Grup oluşturulurken bir hata oluştu.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'createGroup',
+        fallbackMessage: 'Grup oluşturulurken bir hata oluştu.',
+      );
     }
   }
 
@@ -443,14 +507,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         params: {'p_invite_code': inviteCode.trim().toUpperCase()},
       );
       return SharedGroup.fromMap(Map<String, dynamic>.from(result as Map));
-    } on PostgrestException catch (e) {
-      throw OrtakException(
-        e.message.isNotEmpty
-            ? e.message
-            : 'Davet kodu geçersiz veya grup bulunamadı.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'joinGroupByInviteCode',
+        fallbackMessage: 'Davet kodu geçersiz veya grup bulunamadı.',
       );
-    } catch (_) {
-      throw const OrtakException('Gruba katılınırken bir hata oluştu.');
     }
   }
 
@@ -467,12 +530,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
       throw const OrtakException('Yeni davet kodu alınamadı.');
     } on OrtakException {
       rethrow;
-    } on PostgrestException catch (e) {
-      throw OrtakException(
-        e.message.isNotEmpty ? e.message : 'Davet kodu yenilenemedi.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'regenerateInviteCode',
+        fallbackMessage: 'Davet kodu yenilenemedi.',
       );
-    } catch (_) {
-      throw const OrtakException('Davet kodu yenilenemedi.');
     }
   }
 
@@ -495,8 +559,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
             ? '$actor grubu arşivledi.'
             : '$actor grubu arşivden çıkardı.',
       );
-    } catch (_) {
-      throw const OrtakException('Grup durumu güncellenemedi.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'setGroupArchived',
+        fallbackMessage: 'Grup durumu güncellenemedi.',
+      );
     }
   }
 
@@ -520,13 +589,26 @@ class SupabaseOrtakRepository implements OrtakRepository {
         description:
             '$actor, ${draft.displayName.trim()} üyesini gruba ekledi.',
       );
-    } on PostgrestException catch (e) {
+    } on PostgrestException catch (e, stackTrace) {
       if (e.code == '23505') {
-        throw const OrtakException('Bu kullanıcı zaten bu grupta.');
+        throw const OrtakException(
+          'Bu kullanıcı zaten bu grupta.',
+          type: OrtakErrorType.validation,
+        );
       }
-      throw const OrtakException('Üye eklenirken bir hata oluştu.');
-    } catch (_) {
-      throw const OrtakException('Üye eklenirken bir hata oluştu.');
+      throw OrtakErrorMapper.map(
+        e,
+        stackTrace,
+        context: 'addGroupMember',
+        fallbackMessage: 'Üye eklenirken bir hata oluştu.',
+      );
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'addGroupMember',
+        fallbackMessage: 'Üye eklenirken bir hata oluştu.',
+      );
     }
   }
 
@@ -540,12 +622,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         'leave_or_remove_group_member',
         params: {'p_group_id': groupId, 'p_member_id': memberId},
       );
-    } on PostgrestException catch (e) {
-      throw OrtakException(
-        e.message.isNotEmpty ? e.message : 'Üye gruptan çıkarılamadı.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'removeGroupMember',
+        fallbackMessage: 'Üye gruptan çıkarılamadı.',
       );
-    } catch (_) {
-      throw const OrtakException('Üye gruptan çıkarılamadı.');
     }
   }
 
@@ -566,9 +649,12 @@ class SupabaseOrtakRepository implements OrtakRepository {
           .from(_receiptsBucket)
           .upload(objectPath, file);
       return objectPath;
-    } catch (_) {
-      throw const OrtakException(
-        'Fiş görseli yüklenemedi. Harcamayı görselsiz kaydetmeyi deneyebilirsiniz.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'uploadReceiptImage',
+        fallbackMessage: 'Fiş görseli yüklenemedi. Harcamayı görselsiz kaydetmeyi deneyebilirsiniz.',
       );
     }
   }
@@ -587,7 +673,12 @@ class SupabaseOrtakRepository implements OrtakRepository {
       return await _requireClient.storage
           .from(_receiptsBucket)
           .createSignedUrl(storedPathOrUrl, 3600);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      OrtakErrorMapper.logError(
+        error,
+        stackTrace,
+        context: 'resolveReceiptUrl',
+      );
       return null;
     }
   }
@@ -652,14 +743,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
           'p_splits': splitPayload,
         },
       );
-    } on PostgrestException catch (e) {
-      throw OrtakException(
-        e.message.isNotEmpty
-            ? e.message
-            : 'Harcama kaydedilirken bir hata oluştu.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'addExpenseWithSplits',
+        fallbackMessage: 'Harcama kaydedilirken bir hata oluştu.',
       );
-    } catch (_) {
-      throw const OrtakException('Harcama kaydedilirken bir hata oluştu.');
     }
   }
 
@@ -678,8 +768,10 @@ class SupabaseOrtakRepository implements OrtakRepository {
         await _requireClient.storage.from(_receiptsBucket).remove([trimmed]);
       }
     } catch (error, stackTrace) {
-      debugPrint(
-        '[Ortak] Fiş görseli temizlenemedi ($trimmed): $error\n$stackTrace',
+      OrtakErrorMapper.logError(
+        error,
+        stackTrace,
+        context: 'removeReceiptFromStorage',
       );
     }
   }
@@ -695,14 +787,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         'cancel_expense',
         params: {'p_expense_id': expenseId},
       );
-    } on PostgrestException catch (e) {
-      throw OrtakException(
-        e.message.isNotEmpty
-            ? e.message
-            : 'Harcama iptal edilirken bir hata oluştu.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'deleteExpense',
+        fallbackMessage: 'Harcama iptal edilirken bir hata oluştu.',
       );
-    } catch (_) {
-      throw const OrtakException('Harcama iptal edilirken bir hata oluştu.');
     }
 
     if (result is String && result.trim().isNotEmpty) {
@@ -733,8 +824,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         description: '$actor ödeme yaptığını bildirdi (onay bekliyor).',
         amount: amount,
       );
-    } catch (_) {
-      throw const OrtakException('Ödeme talebi gönderilemedi.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'createSettlementRequest',
+        fallbackMessage: 'Ödeme talebi gönderilemedi.',
+      );
     }
   }
 
@@ -745,12 +841,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         'approve_settlement_request',
         params: {'p_request_id': requestId},
       );
-    } on PostgrestException catch (e) {
-      throw OrtakException(
-        e.message.isNotEmpty ? e.message : 'Ödeme talebi onaylanamadı.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'approveSettlementRequest',
+        fallbackMessage: 'Ödeme talebi onaylanamadı.',
       );
-    } catch (_) {
-      throw const OrtakException('Ödeme talebi onaylanamadı.');
     }
   }
 
@@ -761,12 +858,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         'reject_settlement_request',
         params: {'p_request_id': requestId},
       );
-    } on PostgrestException catch (e) {
-      throw OrtakException(
-        e.message.isNotEmpty ? e.message : 'Ödeme talebi reddedilemedi.',
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'rejectSettlementRequest',
+        fallbackMessage: 'Ödeme talebi reddedilemedi.',
       );
-    } catch (_) {
-      throw const OrtakException('Ödeme talebi reddedilemedi.');
     }
   }
 
@@ -779,8 +877,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
           .order('created_at', ascending: false)
           .limit(100);
       return rows.map(ActivityLog.fromMap).toList();
-    } catch (_) {
-      throw const OrtakException('Aktivite akışı yüklenemedi.');
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'getAllActivityLogs',
+        fallbackMessage: 'Aktivite akışı yüklenemedi.',
+      );
     }
   }
 
@@ -861,25 +964,9 @@ class SupabaseOrtakRepository implements OrtakRepository {
         'description': description,
         'amount': amount,
       });
-    } catch (_) {
+    } catch (error, stackTrace) {
       // Aktivite logu başarısız olursa ana işlemi bozma.
+      OrtakErrorMapper.logError(error, stackTrace, context: 'logActivity');
     }
-  }
-
-  String _mapAuthError(AuthException exception) {
-    final msg = exception.message.toLowerCase();
-    if (msg.contains('invalid login credentials')) {
-      return 'E-posta veya şifre hatalı.';
-    }
-    if (msg.contains('user already registered')) {
-      return 'Bu e-posta adresi zaten kayıtlı.';
-    }
-    if (msg.contains('password')) {
-      return 'Şifre en az 6 karakter olmalıdır.';
-    }
-    if (msg.contains('email not confirmed')) {
-      return 'Lütfen önce e-posta adresinizi doğrulayın.';
-    }
-    return exception.message;
   }
 }

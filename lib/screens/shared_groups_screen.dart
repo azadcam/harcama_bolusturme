@@ -7,6 +7,7 @@ import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
+import '../widgets/ortak_error_view.dart';
 import 'shared_group_detail_screen.dart';
 
 class SharedGroupsScreen extends StatefulWidget {
@@ -162,24 +163,12 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
       body: _isLoading
           ? const FintechSkeletonList()
           : _errorMessage != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_errorMessage!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () {
-                        setState(() => _isLoading = true);
-                        _loadGroups();
-                      },
-                      child: const Text('Tekrar Dene'),
-                    ),
-                  ],
-                ),
-              ),
+          ? OrtakErrorView(
+              message: _errorMessage!,
+              onRetry: () {
+                setState(() => _isLoading = true);
+                _loadGroups();
+              },
             )
           : RefreshIndicator(
               onRefresh: _loadGroups,

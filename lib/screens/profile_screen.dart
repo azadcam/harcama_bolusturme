@@ -9,6 +9,7 @@ import '../models/user_profile.dart';
 import '../services/iban_helper.dart';
 import '../services/theme_controller.dart';
 import '../services/user_data_export_service.dart';
+import '../widgets/ortak_error_view.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -225,24 +226,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _errorMessage != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_errorMessage!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () {
-                        setState(() => _isLoading = true);
-                        _loadProfile();
-                      },
-                      child: const Text('Tekrar Dene'),
-                    ),
-                  ],
-                ),
-              ),
+          ? OrtakErrorView(
+              message: _errorMessage!,
+              onRetry: () {
+                setState(() => _isLoading = true);
+                _loadProfile();
+              },
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
