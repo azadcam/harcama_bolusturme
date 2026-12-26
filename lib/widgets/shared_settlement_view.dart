@@ -31,7 +31,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
 
   Future<void> _openPaySheet(
     BuildContext context,
-    SharedDebtTransfer transfer,
+    DebtTransfer transfer,
   ) async {
     final creditorProfile = transfer.toMember.userId == null
         ? null
@@ -71,7 +71,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
 
   Future<void> _sendReminder(
     BuildContext context,
-    SharedDebtTransfer transfer,
+    DebtTransfer transfer,
   ) async {
     final myProfile = transfer.toMember.userId == null
         ? null
@@ -152,7 +152,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
   Widget build(BuildContext context) {
     final data = widget.data;
     final theme = Theme.of(context);
-    final summary = DebtSimplifier.simplifyShared(
+    final summary = DebtSimplifier.simplify(
       members: data.members,
       expenses: data.expenses,
       splits: data.splits,
@@ -405,7 +405,7 @@ class _IbanPaymentSheet extends StatelessWidget {
     required this.onMarkPaid,
   });
 
-  final SharedDebtTransfer transfer;
+  final DebtTransfer transfer;
   final UserProfile? creditorProfile;
   final Future<void> Function() onMarkPaid;
 

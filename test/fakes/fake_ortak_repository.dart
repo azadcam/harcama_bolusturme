@@ -471,7 +471,7 @@ class FakeOrtakRepository implements OrtakRepository {
     final groupSplits = splits
         .where((s) => expenseIds.contains(s.expenseId))
         .toList();
-    final summary = DebtSimplifier.simplifyShared(
+    final summary = DebtSimplifier.simplify(
       members: groupMembers,
       expenses: groupExpenses,
       splits: groupSplits,

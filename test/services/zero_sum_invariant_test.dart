@@ -153,7 +153,7 @@ void main() {
           ),
         ];
 
-        final summary = DebtSimplifier.simplifyShared(
+        final summary = DebtSimplifier.simplify(
           members: members,
           expenses: expenses,
           splits: splits,

@@ -30,7 +30,7 @@ class SharedStatsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stats = StatsCalculator.calculateShared(
+    final stats = StatsCalculator.calculate(
       members: data.members,
       expenses: data.expenses,
       splits: data.splits,

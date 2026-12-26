@@ -170,7 +170,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final afterApprove = await repo.getGroupDetail('g1');
-      final summary = DebtSimplifier.simplifyShared(
+      final summary = DebtSimplifier.simplify(
         members: afterApprove.members,
         expenses: afterApprove.expenses,
         splits: afterApprove.splits,
@@ -203,4 +203,25 @@ void main() {
       expect(afterReject.settlementRequests.any((r) => r.isRejected), isTrue);
     },
   );
+
+  testWidgets('SharedStatsScreen bos veri durumunu temiz gosterir', (
+    tester,
+  ) async {
+    final repo = FakeOrtakRepository(signedInInitially: true);
+    repo.seedSampleGroup(groupId: 'g-empty', withExpense: false);
+    final detail = await repo.getGroupDetail('g-empty');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SharedStatsScreen(data: detail, currentUserId: 'u1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Henüz istatistik yok'), findsOneWidget);
+    expect(find.byType(PieChart), findsNothing);
+    expect(find.byType(BarChart), findsNothing);
+  });
 }

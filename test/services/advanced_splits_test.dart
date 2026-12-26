@@ -40,7 +40,7 @@ void main() {
     });
   });
 
-  group('StatsCalculator.calculateShared', () {
+  group('StatsCalculator.calculate', () {
     test(
       'bu ay kendi toplam payini mahsuplasma ve eski aylar haric hesaplar',
       () {
@@ -122,7 +122,7 @@ void main() {
           ),
         ];
 
-        final stats = StatsCalculator.calculateShared(
+        final stats = StatsCalculator.calculate(
           members: [ali, ayse],
           expenses: expenses,
           splits: splits,
