@@ -1,11 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../constants/privacy_texts.dart';
 import '../data/ortak_repository.dart';
 import '../models/user_profile.dart';
 import '../services/iban_helper.dart';
 import '../services/theme_controller.dart';
+import '../services/user_data_export_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -13,11 +16,13 @@ class ProfileScreen extends StatefulWidget {
     required this.repository,
     required this.themeController,
     required this.onSignedOut,
+    this.onExportData,
   });
 
   final OrtakRepository repository;
   final ThemeController themeController;
   final VoidCallback onSignedOut;
+  final Future<void> Function(String jsonContent)? onExportData;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -33,6 +38,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   UserProfile? _profile;
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _isExporting = false;
   String? _errorMessage;
 
   @override
@@ -76,8 +82,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<bool> _confirmIbanConsent() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text(PrivacyTexts.ibanConsentTitle),
+        content: const SingleChildScrollView(
+          child: Text(PrivacyTexts.ibanConsentBody),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Onaylıyorum ve Kaydet'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final rawIban = _ibanController.text.trim();
+    final normalizedNewIban = rawIban.isEmpty
+        ? null
+        : IbanHelper.normalize(rawIban);
+    final previousIban = _profile?.iban == null
+        ? null
+        : IbanHelper.normalize(_profile!.iban!);
+
+    if (normalizedNewIban != null && normalizedNewIban != previousIban) {
+      final consented = await _confirmIbanConsent();
+      if (!consented || !mounted) return;
+    }
+
     setState(() => _isSaving = true);
     try {
       final updated = await widget.repository.updateMyProfile(
@@ -105,6 +148,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  Future<void> _exportMyData() async {
+    final profile = _profile;
+    if (profile == null) return;
+
+    setState(() => _isExporting = true);
+    try {
+      final groups = await widget.repository.getGroupsWithDetails(
+        includeArchived: true,
+      );
+      final friends = await widget.repository.getFriends();
+      final jsonContent = UserDataExportService.buildExportJson(
+        profile: profile,
+        groups: groups,
+        friends: friends,
+      );
+      final exporter = widget.onExportData;
+      if (exporter != null) {
+        await exporter(jsonContent);
+      } else {
+        await SharePlus.instance.share(
+          ShareParams(text: jsonContent, subject: 'Ortak Veri Dışa Aktarımı'),
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verileriniz JSON olarak hazırlandı.')),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isExporting = false);
       }
     }
   }
@@ -356,6 +441,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onChanged: widget.themeController.toggleDarkMode,
                     ),
                   ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.privacy_tip_outlined),
+                    title: const Text('Veri ve Gizlilik'),
+                    subtitle: const Text(
+                      'Profil, arkadaş ve grup özetlerinizi JSON olarak dışa aktarın.',
+                    ),
+                    trailing: _isExporting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _isExporting ? null : _exportMyData,
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('Verilerimi JSON Olarak Dışa Aktar'),
                 ),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(

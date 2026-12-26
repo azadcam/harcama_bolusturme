@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/privacy_texts.dart';
 import '../data/ortak_repository.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -25,6 +26,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _passwordController = TextEditingController();
 
   bool _isRegisterMode = false;
+  bool _kvkkAccepted = false;
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
@@ -46,6 +48,13 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
     if (!_formKey.currentState!.validate()) return;
+    if (_isRegisterMode && !_kvkkAccepted) {
+      setState(() {
+        _errorMessage =
+            'Kayıt olmak için KVKK Aydınlatma Metni’ni onaylamalısınız.';
+      });
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -85,6 +94,24 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _showKvkkDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text(PrivacyTexts.kvkkTitle),
+        content: const SingleChildScrollView(
+          child: Text(PrivacyTexts.kvkkSummary),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Anladım'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -263,9 +290,45 @@ class _AuthScreenState extends State<AuthScreen> {
                                 return null;
                               },
                             ),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 12),
+                            if (_isRegisterMode) ...[
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                value: _kvkkAccepted,
+                                onChanged: (value) {
+                                  setState(
+                                    () => _kvkkAccepted = value ?? false,
+                                  );
+                                },
+                                title: const Text(
+                                  PrivacyTexts.kvkkCheckboxLabel,
+                                  style: TextStyle(fontSize: 13),
+                                ),
+                              ),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: _showKvkkDialog,
+                                  icon: const Icon(
+                                    Icons.privacy_tip_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    "KVKK Aydınlatma Metni'ni Oku",
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            const SizedBox(height: 8),
                             FilledButton(
-                              onPressed: _isLoading ? null : _submit,
+                              onPressed:
+                                  (_isLoading ||
+                                      (_isRegisterMode && !_kvkkAccepted))
+                                  ? null
+                                  : _submit,
                               child: _isLoading
                                   ? const SizedBox(
                                       width: 20,

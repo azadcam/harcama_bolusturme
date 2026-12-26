@@ -77,7 +77,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('TR + 24 rakam (26 karakter) girin.'), findsOneWidget);
 
-    // Geçerli IBAN kaydet
+    // Geçerli IBAN kaydet (açık rıza diyaloğunu onayla)
     await tester.enterText(ibanField, 'TR990006100519786457841399');
     await tester.scrollUntilVisible(
       find.text('Kaydet'),
@@ -85,6 +85,9 @@ void main() {
       scrollable: listScrollable,
     );
     await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('IBAN Paylaşım Rızası'), findsOneWidget);
+    await tester.tap(find.text('Onaylıyorum ve Kaydet'));
     await tester.pumpAndSettle();
     expect(find.text('Profil bilgileri kaydedildi.'), findsOneWidget);
     final profile = await repo.getMyProfile();
