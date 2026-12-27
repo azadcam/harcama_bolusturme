@@ -6,16 +6,25 @@ import '../models/friendship.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
+import '../services/pending_approvals_calculator.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
 import '../widgets/status_badge.dart';
+import 'activity_feed_screen.dart';
 import 'shared_group_detail_screen.dart';
 
 class SharedGroupsScreen extends StatefulWidget {
-  const SharedGroupsScreen({super.key, required this.repository});
+  const SharedGroupsScreen({
+    super.key,
+    required this.repository,
+    this.onOpenPendingApprovals,
+    this.onPendingCountChanged,
+  });
 
   final OrtakRepository repository;
+  final VoidCallback? onOpenPendingApprovals;
+  final ValueChanged<int>? onPendingCountChanged;
 
   @override
   State<SharedGroupsScreen> createState() => _SharedGroupsScreenState();
@@ -23,6 +32,7 @@ class SharedGroupsScreen extends StatefulWidget {
 
 class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
   List<SharedGroupDetailData> _groups = const [];
+  int _pendingApprovalsCount = 0;
   bool _showArchived = false;
   bool _isLoading = true;
   String? _errorMessage;
@@ -38,12 +48,18 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
       final groups = await widget.repository.getGroupsWithDetails(
         includeArchived: true,
       );
+      final pendingSummary = PendingApprovalsCalculator.summarize(
+        groups: groups,
+        currentUserId: widget.repository.currentUserId,
+      );
       if (!mounted) return;
       setState(() {
         _groups = groups;
+        _pendingApprovalsCount = pendingSummary.totalCount;
         _isLoading = false;
         _errorMessage = null;
       });
+      widget.onPendingCountChanged?.call(pendingSummary.totalCount);
     } on OrtakException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -64,6 +80,20 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
       splits: data.splits,
     );
     return summary.netBalancesByMemberId[myMember.id] ?? 0;
+  }
+
+  Future<void> _openPendingApprovals() async {
+    final callback = widget.onOpenPendingApprovals;
+    if (callback != null) {
+      callback();
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ActivityFeedScreen(repository: widget.repository),
+      ),
+    );
+    await _loadGroups();
   }
 
   Future<void> _openGroup(SharedGroup group) async {
@@ -177,6 +207,13 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                 children: [
+                  if (_pendingApprovalsCount > 0) ...[
+                    _PendingApprovalsCard(
+                      count: _pendingApprovalsCount,
+                      onTap: _openPendingApprovals,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   _OverallSummaryCard(
                     receivable: totalReceivable,
                     debt: totalDebt,
@@ -236,6 +273,82 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+class _PendingApprovalsCard extends StatelessWidget {
+  const _PendingApprovalsCard({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final appColors = context.appColors;
+    final title = AppStrings.pendingApprovalsBanner(count);
+
+    return Semantics(
+      button: true,
+      label: '$title. ${AppStrings.pendingApprovalsActionHint}',
+      child: Material(
+        color: appColors.warningSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadii.cardBorder,
+          side: BorderSide(color: appColors.warningBorder, width: 1),
+        ),
+        child: InkWell(
+          borderRadius: AppRadii.cardBorder,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.pending_actions_rounded,
+                    color: appColors.warningForeground,
+                    size: 24,
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: appColors.warningForeground,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          AppStrings.pendingApprovalsActionHint,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: appColors.warningForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: appColors.warningForeground,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

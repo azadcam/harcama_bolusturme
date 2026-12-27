@@ -4,6 +4,7 @@ import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/shared_group.dart';
 import '../services/expense_preferences_service.dart';
+import '../services/pending_approvals_calculator.dart';
 import '../services/theme_controller.dart';
 import 'activity_feed_screen.dart';
 import 'friends_screen.dart';
@@ -31,6 +32,34 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _currentIndex = 0;
   int _refreshTick = 0;
+  int _pendingApprovalsCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshPendingCount();
+  }
+
+  Future<void> _refreshPendingCount() async {
+    try {
+      final groups = await widget.repository.getGroupsWithDetails(
+        includeArchived: true,
+      );
+      if (!mounted) return;
+      final summary = PendingApprovalsCalculator.summarize(
+        groups: groups,
+        currentUserId: widget.repository.currentUserId,
+      );
+      _updatePendingCount(summary.totalCount);
+    } on OrtakException {
+      // İlk yüklemede hata olursa ilgili ekran kendi hata durumunu gösterir.
+    }
+  }
+
+  void _updatePendingCount(int count) {
+    if (!mounted || _pendingApprovalsCount == count) return;
+    setState(() => _pendingApprovalsCount = count);
+  }
 
   Future<void> _onQuickAddPressed() async {
     try {
@@ -116,6 +145,7 @@ class _HomeShellState extends State<HomeShell> {
       );
       if (saved == true && mounted) {
         setState(() => _refreshTick++);
+        _refreshPendingCount();
       }
     } on OrtakException catch (e) {
       if (!mounted) return;
@@ -137,6 +167,7 @@ class _HomeShellState extends State<HomeShell> {
       _currentIndex = 0;
       _refreshTick++;
     });
+    _refreshPendingCount();
   }
 
   @override
@@ -147,10 +178,13 @@ class _HomeShellState extends State<HomeShell> {
       0 => SharedGroupsScreen(
         key: ValueKey('groups-$_refreshTick'),
         repository: widget.repository,
+        onOpenPendingApprovals: () => setState(() => _currentIndex = 1),
+        onPendingCountChanged: _updatePendingCount,
       ),
       1 => ActivityFeedScreen(
         key: ValueKey('activity-$_refreshTick'),
         repository: widget.repository,
+        onPendingCountChanged: _updatePendingCount,
       ),
       2 => FriendsScreen(
         key: ValueKey('friends-$_refreshTick'),
@@ -191,7 +225,8 @@ class _HomeShellState extends State<HomeShell> {
                 child: _NavItem(
                   icon: Icons.timeline_outlined,
                   selectedIcon: Icons.timeline_rounded,
-                  label: 'Akış',
+                  label: AppStrings.navFeed,
+                  badgeCount: _pendingApprovalsCount,
                   selected: _currentIndex == 1,
                   onTap: () => setState(() => _currentIndex = 1),
                 ),
@@ -259,6 +294,7 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -266,17 +302,24 @@ class _NavItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
     final color = selected
         ? Theme.of(context).colorScheme.primary
         : Theme.of(context).colorScheme.onSurfaceVariant;
+    final iconWidget = Icon(
+      selected ? selectedIcon : icon,
+      color: color,
+      size: 22,
+    );
+    final semanticLabel = badgeCount > 0 ? '$label ($badgeCount)' : label;
 
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
+      label: semanticLabel,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
@@ -288,7 +331,12 @@ class _NavItem extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(selected ? selectedIcon : icon, color: color, size: 22),
+                badgeCount > 0
+                    ? Badge(
+                        label: Text(badgeCount > 99 ? '99+' : '$badgeCount'),
+                        child: iconWidget,
+                      )
+                    : Badge(isLabelVisible: false, child: iconWidget),
                 const SizedBox(height: 2),
                 Text(
                   label,

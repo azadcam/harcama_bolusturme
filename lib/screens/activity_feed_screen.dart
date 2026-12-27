@@ -8,15 +8,21 @@ import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../services/member_display_helper.dart';
+import '../services/pending_approvals_calculator.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
 import '../widgets/status_badge.dart';
 
 class ActivityFeedScreen extends StatefulWidget {
-  const ActivityFeedScreen({super.key, required this.repository});
+  const ActivityFeedScreen({
+    super.key,
+    required this.repository,
+    this.onPendingCountChanged,
+  });
 
   final OrtakRepository repository;
+  final ValueChanged<int>? onPendingCountChanged;
 
   @override
   State<ActivityFeedScreen> createState() => _ActivityFeedScreenState();
@@ -43,6 +49,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
 
   List<ActivityLog> _logs = const [];
   List<_PendingApprovalItem> _pendingApprovals = const [];
+  List<PendingGuestClaimItem> _pendingGuestClaims = const [];
   final Set<String> _processingIds = {};
   bool _isLoading = true;
   String? _errorMessage;
@@ -104,13 +111,21 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
         }
       }
 
+      final pendingClaims =
+          PendingApprovalsCalculator.extractPendingGuestClaims(
+            groups: groups,
+            currentUserId: uid,
+          );
+
       if (!mounted) return;
       setState(() {
         _logs = logs;
         _pendingApprovals = pending;
+        _pendingGuestClaims = pendingClaims;
         _isLoading = false;
         _errorMessage = null;
       });
+      widget.onPendingCountChanged?.call(pending.length + pendingClaims.length);
     } on OrtakException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -162,6 +177,52 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
     }
   }
 
+  Future<void> _approveGuestClaim(PendingGuestClaimItem item) async {
+    final claimId = item.claim.id;
+    if (_processingIds.contains(claimId)) return;
+    setState(() => _processingIds.add(claimId));
+    try {
+      await widget.repository.approveGuestClaim(claimId);
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(AppStrings.guestClaimApprovedMessage)),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() => _processingIds.remove(claimId));
+      }
+    }
+  }
+
+  Future<void> _rejectGuestClaim(PendingGuestClaimItem item) async {
+    final claimId = item.claim.id;
+    if (_processingIds.contains(claimId)) return;
+    setState(() => _processingIds.add(claimId));
+    try {
+      await widget.repository.rejectGuestClaim(claimId);
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(AppStrings.guestClaimRejectedMessage)),
+      );
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() => _processingIds.remove(claimId));
+      }
+    }
+  }
+
   IconData _iconFor(String actionType) {
     return switch (actionType) {
       'expense_added' => Icons.receipt_long_outlined,
@@ -202,7 +263,9 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                 _loadData();
               },
             )
-          : (_logs.isEmpty && _pendingApprovals.isEmpty)
+          : (_logs.isEmpty &&
+                _pendingApprovals.isEmpty &&
+                _pendingGuestClaims.isEmpty)
           ? const FintechEmptyState(
               icon: Icons.timeline_rounded,
               title: 'Henüz hareket yok',
@@ -300,6 +363,73 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                           )
                                           ? null
                                           : () => _approve(item.request),
+                                      child: const Text(AppStrings.approve),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_pendingGuestClaims.isNotEmpty) ...[
+                    Text(
+                      '${AppStrings.pendingGuestClaimsHeader} (${_pendingGuestClaims.length})',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ..._pendingGuestClaims.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Card(
+                          color: colorScheme.primary.withValues(alpha: 0.06),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${item.requesterLabel}, "${item.guestLabel}" kaydının kendisine ait olduğunu bildirdi.',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    OrtakStatusBadge.pending(compact: true),
+                                    Text(
+                                      item.group.name,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  alignment: WrapAlignment.end,
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    TextButton(
+                                      onPressed:
+                                          _processingIds.contains(item.claim.id)
+                                          ? null
+                                          : () => _rejectGuestClaim(item),
+                                      child: const Text(AppStrings.reject),
+                                    ),
+                                    FilledButton(
+                                      onPressed:
+                                          _processingIds.contains(item.claim.id)
+                                          ? null
+                                          : () => _approveGuestClaim(item),
                                       child: const Text(AppStrings.approve),
                                     ),
                                   ],

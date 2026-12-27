@@ -18,6 +18,15 @@ abstract final class AppStrings {
   static const String debtorStatus = 'Ödemen var';
   static const String settledStatus = 'Dengede';
   static const String pendingApprovalStatus = 'Onay Bekliyor';
+  static String pendingApprovalsBanner(int count) =>
+      'Bekleyen onaylar ($count)';
+  static const String pendingApprovalsActionHint =
+      'İncelemek ve onaylamak için dokunun';
+  static const String pendingGuestClaimsHeader =
+      'Bekleyen Misafir Eşleşme Talepleri';
+  static const String guestClaimApprovedMessage =
+      'Misafir üye hesaba bağlandı.';
+  static const String guestClaimRejectedMessage = 'Eşleşme talebi reddedildi.';
   static const String paymentWaiting = 'Ödeme bekleniyor';
   static const String partialPaymentStatus = 'Kısmi Ödeme';
   static const String editedLabel = 'Düzenlendi';
