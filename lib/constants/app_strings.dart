@@ -165,6 +165,22 @@ abstract final class AppStrings {
       'Şifreniz güncellendi. Yeni şifrenizle devam edebilirsiniz.';
   static const String invalidEmailError = 'Geçerli bir e-posta adresi girin.';
 
+  // Profil ve ödeme bilgileri (sade Türkçe, jargonsuz)
+  static const String profileAndPaymentTitle = 'Profil ve Ödeme Bilgileri';
+  static const String ibanLabel = 'IBAN';
+  static const String savedIbanLabel = 'Kayıtlı IBAN';
+  static const String ibanChangeHint = 'Değiştirmek için yeni IBAN girin';
+  static const String showIban = 'Göster';
+  static const String hideIban = 'Gizle';
+  static const String downloadMyData = 'Verilerimi indir';
+  static const String dataPrivacyTitle = 'Veri ve Gizlilik';
+  static const String dataPrivacySubtitle =
+      'Profil, kişi ve grup özetlerinizi güvenli dosya olarak indirin.';
+  static const String dataExportReadyMessage =
+      'Verileriniz indirilmek üzere hazırlandı.';
+  static const String exportFileSubject = 'Ortak Verilerim';
+  static const String exportFileName = 'ortak_verilerim.json';
+
   // Kişi ekstresi ("Neden bu tutar?")
   static const String whyThisAmount = 'Neden bu tutar?';
   static const String memberStatementTitle = 'Kişi Ekstresi';

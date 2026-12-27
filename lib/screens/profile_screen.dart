@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -23,6 +27,7 @@ class ProfileScreen extends StatefulWidget {
     required this.themeController,
     required this.onSignedOut,
     this.onExportData,
+    this.onExportFile,
     this.onGroupCreated,
   });
 
@@ -30,6 +35,7 @@ class ProfileScreen extends StatefulWidget {
   final ThemeController themeController;
   final VoidCallback onSignedOut;
   final Future<void> Function(String jsonContent)? onExportData;
+  final Future<void> Function(XFile file, String content)? onExportFile;
   final void Function(SharedGroup group)? onGroupCreated;
 
   @override
@@ -44,6 +50,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _holderController = TextEditingController();
 
   UserProfile? _profile;
+  bool _isIbanVisible = false;
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isExporting = false;
@@ -70,14 +77,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       if (profile != null) {
         _nameController.text = profile.fullName;
-        _ibanController.text = profile.iban == null
-            ? ''
-            : IbanHelper.format(profile.iban!);
+        // Kayıtlı IBAN varsayılan olarak maskeli gösterilir; input boş bırakılır.
+        _ibanController.clear();
         _bankController.text = profile.bankName ?? '';
         _holderController.text = profile.ibanHolderName ?? '';
       }
       setState(() {
         _profile = profile;
+        _isIbanVisible = false;
         _isLoading = false;
         _errorMessage = null;
       });
@@ -117,14 +124,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final rawIban = _ibanController.text.trim();
-    final normalizedNewIban = rawIban.isEmpty
-        ? null
-        : IbanHelper.normalize(rawIban);
     final previousIban = _profile?.iban == null
         ? null
         : IbanHelper.normalize(_profile!.iban!);
+    final normalizedNewIban = rawIban.isEmpty
+        ? previousIban
+        : IbanHelper.normalize(rawIban);
 
-    if (normalizedNewIban != null && normalizedNewIban != previousIban) {
+    if (rawIban.isNotEmpty &&
+        normalizedNewIban != null &&
+        normalizedNewIban != previousIban) {
       final consented = await _confirmIbanConsent();
       if (!consented || !mounted) return;
     }
@@ -133,15 +142,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final updated = await widget.repository.updateMyProfile(
         fullName: _nameController.text,
-        iban: _ibanController.text,
+        iban: normalizedNewIban,
         bankName: _bankController.text,
         ibanHolderName: _holderController.text,
       );
       if (!mounted) return;
-      _ibanController.text = updated.iban == null
-          ? ''
-          : IbanHelper.format(updated.iban!);
-      setState(() => _profile = updated);
+      _ibanController.clear();
+      setState(() {
+        _profile = updated;
+        _isIbanVisible = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profil bilgileri kaydedildi.')),
       );
@@ -175,17 +185,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
         groups: groups,
         friends: friends,
       );
-      final exporter = widget.onExportData;
-      if (exporter != null) {
-        await exporter(jsonContent);
+      final bytes = Uint8List.fromList(utf8.encode(jsonContent));
+      final XFile exportFile;
+      if (kIsWeb) {
+        exportFile = XFile.fromData(
+          bytes,
+          mimeType: 'application/json',
+          name: AppStrings.exportFileName,
+        );
+      } else {
+        final tempFile = File(
+          '${Directory.systemTemp.path}${Platform.pathSeparator}${AppStrings.exportFileName}',
+        );
+        tempFile.writeAsBytesSync(bytes, flush: true);
+        exportFile = XFile(
+          tempFile.path,
+          mimeType: 'application/json',
+          name: AppStrings.exportFileName,
+        );
+      }
+      final fileExporter = widget.onExportFile;
+      final textExporter = widget.onExportData;
+      if (fileExporter != null) {
+        await fileExporter(exportFile, jsonContent);
+      } else if (textExporter != null) {
+        await textExporter(jsonContent);
       } else {
         await SharePlus.instance.share(
-          ShareParams(text: jsonContent, subject: 'Ortak Veri Dışa Aktarımı'),
+          ShareParams(
+            files: [exportFile],
+            fileNameOverrides: const [AppStrings.exportFileName],
+            subject: AppStrings.exportFileSubject,
+          ),
         );
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Verileriniz JSON olarak hazırlandı.')),
+        const SnackBar(content: Text(AppStrings.dataExportReadyMessage)),
       );
     } on OrtakException catch (e) {
       if (!mounted) return;
@@ -292,14 +328,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                               const SizedBox(width: 8),
                               IconButton.filledTonal(
-                                tooltip: 'ID kopyala',
+                                style: IconButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                ),
+                                tooltip: AppStrings.copyUserCodeTooltip,
                                 onPressed: _copyUserCode,
                                 icon: const Icon(Icons.copy_rounded, size: 18),
                               ),
                             ],
                           ),
                           Text(
-                            'Arkadaşlarınız sizi bu ID veya QR kod ile ekleyebilir.',
+                            AppStrings.shareUserCodeHint,
                             style: theme.textTheme.bodySmall,
                             textAlign: TextAlign.center,
                           ),
@@ -337,7 +376,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'Profil & Aktif IBAN',
+                            AppStrings.profileAndPaymentTitle,
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -349,6 +388,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
+                          if (_profile?.hasIban == true) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.sm,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.45),
+                                borderRadius: AppRadii.buttonBorder,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          AppStrings.savedIbanLabel,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _isIbanVisible
+                                              ? IbanHelper.format(
+                                                  _profile!.iban!,
+                                                )
+                                              : IbanHelper.mask(
+                                                  _profile!.iban!,
+                                                ),
+                                          style: AppTypography.tabular(
+                                            theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                  letterSpacing: 0.5,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      minimumSize: const Size(48, 48),
+                                    ),
+                                    onPressed: () => setState(
+                                      () => _isIbanVisible = !_isIbanVisible,
+                                    ),
+                                    icon: Icon(
+                                      _isIbanVisible
+                                          ? Icons.visibility_off_outlined
+                                          : Icons.visibility_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      _isIbanVisible
+                                          ? AppStrings.hideIban
+                                          : AppStrings.showIban,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _nameController,
@@ -370,8 +479,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             controller: _ibanController,
                             textCapitalization: TextCapitalization.characters,
                             decoration: const InputDecoration(
-                              labelText: 'Aktif IBAN',
-                              hintText: 'TR00 0000 0000 0000 0000 0000 00',
+                              labelText: AppStrings.ibanLabel,
+                              hintText: AppStrings.ibanChangeHint,
                               prefixIcon: Icon(Icons.account_balance_outlined),
                               border: OutlineInputBorder(),
                             ),
@@ -462,10 +571,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.privacy_tip_outlined),
-                    title: const Text('Veri ve Gizlilik'),
-                    subtitle: const Text(
-                      'Profil, arkadaş ve grup özetlerinizi JSON olarak dışa aktarın.',
-                    ),
+                    title: const Text(AppStrings.dataPrivacyTitle),
+                    subtitle: const Text(AppStrings.dataPrivacySubtitle),
                     trailing: _isExporting
                         ? const SizedBox(
                             width: 20,
@@ -477,9 +584,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
                   onPressed: _isExporting ? null : _exportMyData,
                   icon: const Icon(Icons.download_outlined),
-                  label: const Text('Verilerimi JSON Olarak Dışa Aktar'),
+                  label: const Text(AppStrings.downloadMyData),
                 ),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(

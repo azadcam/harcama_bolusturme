@@ -65,7 +65,7 @@ void main() {
     final listScrollable = find.byType(Scrollable).first;
 
     // Geçersiz IBAN doğrulaması
-    final ibanField = find.widgetWithText(TextFormField, 'Aktif IBAN');
+    final ibanField = find.widgetWithText(TextFormField, 'IBAN');
     await tester.scrollUntilVisible(ibanField, 200, scrollable: listScrollable);
     await tester.enterText(ibanField, 'TR12345');
     await tester.scrollUntilVisible(

@@ -74,5 +74,18 @@ void main() {
       );
       expect(IbanHelper.format(''), '');
     });
+
+    test('IBAN numarasini son 4 hane gorunecek sekilde maskeler', () {
+      expect(
+        IbanHelper.mask('TR330006100519786457841326'),
+        'TR** **** **** **** **** **13 26',
+      );
+      expect(
+        IbanHelper.mask('tr33 0006 1005 1978 6457 8413 26'),
+        'TR** **** **** **** **** **13 26',
+      );
+      expect(IbanHelper.mask('TR1234'), 'TR****');
+      expect(IbanHelper.mask(''), '');
+    });
   });
 }
