@@ -37,11 +37,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Alt menü sekmeleri
+      // Alt menü sekmeleri: Gruplar | Akış | + | Profil (Arkadaşlar kaldırıldı)
       expect(find.text('Gruplar'), findsOneWidget);
       expect(find.text('Akış'), findsOneWidget);
-      expect(find.text('Arkadaşlar'), findsOneWidget);
+      expect(find.text('Arkadaşlar'), findsNothing);
       expect(find.text('Profil'), findsOneWidget);
+      expect(find.byTooltip('Hızlı Harcama Ekle'), findsOneWidget);
 
       // Genel Durum özeti (Ali bu grupta 100 TL borçlu)
       expect(find.text('Genel Durum'), findsOneWidget);
@@ -74,7 +75,7 @@ void main() {
   );
 
   testWidgets(
-    'Arkadaslar sekmesinde ID arama, ekleme ve grup baslatma calisir',
+    'Kisi ekle sayfasinda kullanici kodu arama, ekleme ve grup baslatma calisir',
     (tester) async {
       final repo = FakeOrtakRepository(signedInInitially: true);
 
@@ -86,10 +87,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Arkadaşlar'));
+      await tester.tap(find.text('Profil'));
       await tester.pumpAndSettle();
-      expect(find.text('Henüz arkadaşınız yok'), findsOneWidget);
 
+      await tester.tap(find.text('Kişi ekle'));
+      await tester.pumpAndSettle();
+
+      final listScrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.text('Henüz kayıtlı kişi yok'),
+        200,
+        scrollable: listScrollable,
+      );
+      expect(find.text('Henüz kayıtlı kişi yok'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.byType(TextField).first,
+        -200,
+        scrollable: listScrollable,
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'ORT-2002');
       await tester.tap(find.text('Ara'));
       await tester.pumpAndSettle();
@@ -97,10 +114,17 @@ void main() {
 
       await tester.tap(find.widgetWithText(FilledButton, 'Ekle'));
       await tester.pumpAndSettle();
-      expect(find.text('Arkadaş Listesi (1)'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Kayıtlı kişiler (1)'),
+        200,
+        scrollable: listScrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Kayıtlı kişiler (1)'), findsOneWidget);
 
       // Tek tıkla grup başlatmak için seç
-      await tester.tap(find.text('Ayşe Demir'));
+      await tester.tap(find.text('Ayşe Demir').last);
       await tester.pumpAndSettle();
       expect(find.text('Seçilenlerle Grup Başlat (1)'), findsOneWidget);
     },

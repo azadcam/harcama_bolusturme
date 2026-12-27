@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../constants/app_strings.dart';
 import '../constants/privacy_texts.dart';
 import '../data/ortak_repository.dart';
+import '../models/shared_group.dart';
 import '../models/user_profile.dart';
 import '../services/iban_helper.dart';
 import '../services/theme_controller.dart';
@@ -12,6 +14,7 @@ import '../services/user_data_export_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ortak_error_view.dart';
 import '../widgets/ortak_state_views.dart';
+import 'add_person_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -20,12 +23,14 @@ class ProfileScreen extends StatefulWidget {
     required this.themeController,
     required this.onSignedOut,
     this.onExportData,
+    this.onGroupCreated,
   });
 
   final OrtakRepository repository;
   final ThemeController themeController;
   final VoidCallback onSignedOut;
   final Future<void> Function(String jsonContent)? onExportData;
+  final void Function(SharedGroup group)? onGroupCreated;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -302,6 +307,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
+                const SizedBox(height: 16),
+                Card(
+                  child: ListTile(
+                    minVerticalPadding: 12,
+                    leading: const Icon(Icons.person_add_alt_1_outlined),
+                    title: const Text(AppStrings.addPersonTitle),
+                    subtitle: const Text(AppStrings.addPersonSubtitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => AddPersonScreen(
+                            repository: widget.repository,
+                            onGroupCreated: widget.onGroupCreated,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Card(
                   child: Padding(

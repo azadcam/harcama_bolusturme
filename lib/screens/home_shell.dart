@@ -6,8 +6,8 @@ import '../models/shared_group.dart';
 import '../services/expense_preferences_service.dart';
 import '../services/pending_approvals_calculator.dart';
 import '../services/theme_controller.dart';
+import '../theme/app_theme.dart';
 import 'activity_feed_screen.dart';
-import 'friends_screen.dart';
 import 'profile_screen.dart';
 import 'shared_add_expense_screen.dart';
 import 'shared_group_detail_screen.dart';
@@ -186,15 +186,11 @@ class _HomeShellState extends State<HomeShell> {
         repository: widget.repository,
         onPendingCountChanged: _updatePendingCount,
       ),
-      2 => FriendsScreen(
-        key: ValueKey('friends-$_refreshTick'),
-        repository: widget.repository,
-        onGroupCreated: _openCreatedGroup,
-      ),
       _ => ProfileScreen(
         repository: widget.repository,
         themeController: widget.themeController,
         onSignedOut: widget.onSignedOut,
+        onGroupCreated: _openCreatedGroup,
       ),
     };
 
@@ -208,15 +204,17 @@ class _HomeShellState extends State<HomeShell> {
               top: BorderSide(color: Theme.of(context).dividerTheme.color!),
             ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: 6,
+          ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               Expanded(
                 child: _NavItem(
                   icon: Icons.groups_outlined,
                   selectedIcon: Icons.groups_rounded,
-                  label: 'Gruplar',
+                  label: AppStrings.navGroups,
                   selected: _currentIndex == 0,
                   onTap: () => setState(() => _currentIndex = 0),
                 ),
@@ -231,30 +229,33 @@ class _HomeShellState extends State<HomeShell> {
                   onTap: () => setState(() => _currentIndex = 1),
                 ),
               ),
-              Semantics(
-                button: true,
-                label: 'Hızlı Harcama Ekle',
-                child: Tooltip(
-                  message: 'Hızlı Harcama Ekle',
-                  child: InkWell(
-                    onTap: _onQuickAddPressed,
-                    borderRadius: BorderRadius.circular(18),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: BorderRadius.circular(16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                child: Semantics(
+                  button: true,
+                  label: AppStrings.quickAddExpenseTooltip,
+                  child: Tooltip(
+                    message: AppStrings.quickAddExpenseTooltip,
+                    child: InkWell(
+                      onTap: _onQuickAddPressed,
+                      borderRadius: BorderRadius.circular(18),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
                         ),
-                        child: Icon(
-                          Icons.add_rounded,
-                          color: colorScheme.onPrimary,
-                          size: 28,
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary,
+                            borderRadius: AppRadii.cardBorder,
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            color: colorScheme.onPrimary,
+                            size: 28,
+                          ),
                         ),
                       ),
                     ),
@@ -263,20 +264,11 @@ class _HomeShellState extends State<HomeShell> {
               ),
               Expanded(
                 child: _NavItem(
-                  icon: Icons.people_outline_rounded,
-                  selectedIcon: Icons.people_rounded,
-                  label: 'Arkadaşlar',
-                  selected: _currentIndex == 2,
-                  onTap: () => setState(() => _currentIndex = 2),
-                ),
-              ),
-              Expanded(
-                child: _NavItem(
                   icon: Icons.person_outline_rounded,
                   selectedIcon: Icons.person_rounded,
-                  label: 'Profil',
-                  selected: _currentIndex == 3,
-                  onTap: () => setState(() => _currentIndex = 3),
+                  label: AppStrings.navProfile,
+                  selected: _currentIndex == 2,
+                  onTap: () => setState(() => _currentIndex = 2),
                 ),
               ),
             ],
@@ -306,9 +298,8 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.onSurfaceVariant;
+    final colorScheme = Theme.of(context).colorScheme;
+    final color = selected ? colorScheme.primary : colorScheme.onSurfaceVariant;
     final iconWidget = Icon(
       selected ? selectedIcon : icon,
       color: color,
@@ -321,12 +312,18 @@ class _NavItem extends StatelessWidget {
       selected: selected,
       label: semanticLabel,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadii.buttonBorder,
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            decoration: selected
+                ? BoxDecoration(
+                    color: colorScheme.primary.withValues(alpha: 0.10),
+                    borderRadius: AppRadii.buttonBorder,
+                  )
+                : null,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,

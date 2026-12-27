@@ -12,6 +12,7 @@ import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
 import '../widgets/status_badge.dart';
 import 'activity_feed_screen.dart';
+import 'add_person_screen.dart';
 import 'shared_group_detail_screen.dart';
 
 class SharedGroupsScreen extends StatefulWidget {
@@ -665,9 +666,31 @@ class _CreateSharedGroupSheet extends StatefulWidget {
 class _CreateSharedGroupSheetState extends State<_CreateSharedGroupSheet> {
   final _nameController = TextEditingController();
   final _guestController = TextEditingController();
+  late List<Friendship> _friends;
   final Set<String> _selectedFriendIds = {};
   final List<String> _guestNames = [];
   bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _friends = List<Friendship>.from(widget.friends);
+  }
+
+  Future<void> _openAddPerson() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AddPersonScreen(repository: widget.repository),
+      ),
+    );
+    try {
+      final updatedFriends = await widget.repository.getFriends();
+      if (!mounted) return;
+      setState(() => _friends = updatedFriends);
+    } on OrtakException {
+      // Kişi listesi yenilenemezse mevcut listeyi koru.
+    }
+  }
 
   @override
   void dispose() {
@@ -691,7 +714,7 @@ class _CreateSharedGroupSheetState extends State<_CreateSharedGroupSheet> {
     setState(() => _isSaving = true);
     try {
       final drafts = <GroupMemberDraft>[
-        ...widget.friends
+        ..._friends
             .where((f) => _selectedFriendIds.contains(f.friendId))
             .map(
               (f) =>
@@ -749,17 +772,28 @@ class _CreateSharedGroupSheetState extends State<_CreateSharedGroupSheet> {
                 hintText: 'Örn. Ev Arkadaşları',
               ),
             ),
-            if (widget.friends.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                'Arkadaşlardan Seç',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Kişilerden Seç',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: _openAddPerson,
+                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                  label: const Text(AppStrings.addPersonTitle),
+                ),
+              ],
+            ),
+            if (_friends.isNotEmpty) ...[
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: widget.friends.map((f) {
+                children: _friends.map((f) {
                   final selected = _selectedFriendIds.contains(f.friendId);
                   return FilterChip(
                     label: Text(f.fullName),

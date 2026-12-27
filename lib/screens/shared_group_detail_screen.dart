@@ -20,6 +20,7 @@ import '../widgets/payment_details_section.dart';
 import '../widgets/receipt_image_viewer.dart';
 import '../widgets/shared_settlement_view.dart';
 import '../widgets/status_badge.dart';
+import 'add_person_screen.dart';
 import 'recurring_expenses_screen.dart';
 import 'shared_add_expense_screen.dart';
 import 'shared_stats_screen.dart';
@@ -1344,6 +1345,24 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
     }
   }
 
+  Future<void> _openAddPerson() async {
+    final existingIds = _data.members
+        .where((m) => m.isActive && m.userId != null)
+        .map((m) => m.userId!)
+        .toSet();
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AddPersonScreen(
+          repository: widget.repository,
+          targetGroupId: _data.group.id,
+          existingMemberUserIds: existingIds,
+          onPersonAddedToGroup: _reload,
+        ),
+      ),
+    );
+    await _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final uid = widget.repository.currentUserId;
@@ -1374,12 +1393,23 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Grup Üyeleri ($activeCount aktif)',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Grup Üyeleri ($activeCount aktif)',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _openAddPerson,
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                label: const Text(AppStrings.addPersonTitle),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
