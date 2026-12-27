@@ -89,6 +89,65 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
     );
   }
 
+  Future<void> _openGuestSettlementSheet(
+    BuildContext context,
+    DebtTransfer transfer,
+    Map<String, String> memberLabels,
+  ) async {
+    final fromLabel =
+        memberLabels[transfer.fromMember.id] ?? transfer.fromMember.displayName;
+    final toLabel =
+        memberLabels[transfer.toMember.id] ?? transfer.toMember.displayName;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => _GuestSettlementSheet(
+        transfer: transfer,
+        fromLabel: fromLabel,
+        toLabel: toLabel,
+        onRecord: (amount) async {
+          try {
+            await widget.repository.recordGuestSettlement(
+              groupId: widget.data.group.id,
+              fromMemberId: transfer.fromMember.id,
+              toMemberId: transfer.toMember.id,
+              amount: amount,
+            );
+            if (sheetContext.mounted) {
+              Navigator.of(sheetContext).pop();
+            }
+            await widget.onChanged();
+            if (context.mounted) {
+              final isPartial =
+                  DebtSimplifier.toKurus(amount) <
+                  DebtSimplifier.toKurus(transfer.amount);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    isPartial
+                        ? AppStrings.guestPartialPaymentRecorded
+                        : AppStrings.guestPaymentRecorded,
+                  ),
+                ),
+              );
+            }
+          } on OrtakException catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(e.message),
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                ),
+              );
+            }
+          }
+        },
+      ),
+    );
+  }
+
   Future<void> _sendReminder(
     BuildContext context,
     DebtTransfer transfer,
@@ -423,6 +482,11 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
             final amCreditor =
                 transfer.toMember.userId != null &&
                 transfer.toMember.userId == uid;
+            final canRecordGuest = data.canRecordGuestSettlement(
+              fromMember: transfer.fromMember,
+              toMember: transfer.toMember,
+              userId: uid,
+            );
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Card(
@@ -461,6 +525,23 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                             child: const Text(AppStrings.pay),
                           ),
                         )
+                      else if (canRecordGuest)
+                        Semantics(
+                          button: true,
+                          label:
+                              '${transfer.fromMember.displayName} misafir ödemesini kaydet',
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: () => _openGuestSettlementSheet(
+                              context,
+                              transfer,
+                              memberLabels,
+                            ),
+                            child: const Text(AppStrings.recordPayment),
+                          ),
+                        )
                       else if (amCreditor)
                         Semantics(
                           button: true,
@@ -479,6 +560,216 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
             );
           }),
       ],
+    );
+  }
+}
+
+class _GuestSettlementSheet extends StatefulWidget {
+  const _GuestSettlementSheet({
+    required this.transfer,
+    required this.fromLabel,
+    required this.toLabel,
+    required this.onRecord,
+  });
+
+  final DebtTransfer transfer;
+  final String fromLabel;
+  final String toLabel;
+  final Future<void> Function(double amount) onRecord;
+
+  @override
+  State<_GuestSettlementSheet> createState() => _GuestSettlementSheetState();
+}
+
+class _GuestSettlementSheetState extends State<_GuestSettlementSheet> {
+  late final TextEditingController _amountController;
+  bool _isSubmitting = false;
+
+  int get _totalDebtKurus => DebtSimplifier.toKurus(widget.transfer.amount);
+
+  @override
+  void initState() {
+    super.initState();
+    _amountController = TextEditingController(
+      text: widget.transfer.amount.toStringAsFixed(2).replaceAll('.', ','),
+    )..addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  int? get _enteredKurus {
+    final parsed = parseAmount(_amountController.text);
+    if (parsed == null) return null;
+    return DebtSimplifier.toKurus(parsed);
+  }
+
+  String? get _validationError {
+    final kurus = _enteredKurus;
+    if (kurus == null || kurus <= 0) {
+      return AppStrings.paymentAmountPositiveError;
+    }
+    if (kurus > _totalDebtKurus) {
+      return 'Ödeme tutarı kalan borçtan '
+          '(${formatCurrency(DebtSimplifier.fromKurus(_totalDebtKurus))}) büyük olamaz.';
+    }
+    return null;
+  }
+
+  Future<void> _submit() async {
+    final kurus = _enteredKurus;
+    if (kurus == null || _validationError != null || _isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await widget.onRecord(DebtSimplifier.fromKurus(kurus));
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final errorText = _validationError;
+    final enteredKurus = _enteredKurus ?? 0;
+    final validPayKurus = errorText == null ? enteredKurus : 0;
+    final remainingKurus = errorText == null
+        ? _totalDebtKurus - enteredKurus
+        : _totalDebtKurus;
+    final isPartial = errorText == null && enteredKurus < _totalDebtKurus;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          0,
+          AppSpacing.xl,
+          MediaQuery.of(context).viewInsets.bottom + AppSpacing.xxl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              AppStrings.recordGuestPaymentTitle,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs + 2),
+            Text(
+              '${widget.fromLabel} → ${widget.toLabel} • '
+              '${AppStrings.remainingDebtLabel}: '
+              '${formatCurrency(widget.transfer.amount)}',
+              style: AppTheme.tabularStyle(
+                theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _amountController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              style: AppTheme.tabularStyle(
+                theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              decoration: InputDecoration(
+                labelText: AppStrings.amountToRecordLabel,
+                errorText: errorText,
+                suffixText: isPartial
+                    ? AppStrings.partialPaymentStatus
+                    : AppStrings.fullPaymentLabel,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.md,
+              ),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.45,
+                ),
+                borderRadius: AppRadii.buttonBorder,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppStrings.amountToRecordShort,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      Text(
+                        formatCurrency(DebtSimplifier.fromKurus(validPayKurus)),
+                        style: AppTheme.tabularStyle(
+                          TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.neutralFor(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        AppStrings.remainingDebtLabel,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      Text(
+                        formatCurrency(
+                          DebtSimplifier.fromKurus(remainingKurus),
+                        ),
+                        style: AppTheme.tabularStyle(
+                          TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: remainingKurus > 0
+                                ? AppTheme.negativeFor(context)
+                                : AppTheme.neutralFor(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: (errorText != null || _isSubmitting) ? null : _submit,
+              icon: _isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check_circle_outline_rounded),
+              label: Text(
+                isPartial
+                    ? AppStrings.recordPartialPayment
+                    : AppStrings.recordPayment,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

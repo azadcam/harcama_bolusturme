@@ -171,6 +171,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       'settlement_requested' => Icons.hourglass_top_rounded,
       'settlement_approved' => Icons.check_circle_outline_rounded,
       'settlement_rejected' => Icons.cancel_outlined,
+      'guest_settlement_recorded' => Icons.payments_outlined,
       'group_created' => Icons.groups_outlined,
       'group_archived' => Icons.archive_outlined,
       'ownership_transferred' => Icons.swap_horiz_rounded,

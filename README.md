@@ -48,7 +48,16 @@ supabase/
     ├── 001_d2_atomic_rpcs.sql
     ├── 002_d5_settlement_security.sql
     ├── 003_d3_split_sum_constraint.sql
-    └── 004_d1_member_soft_leave.sql
+    ├── 004_d1_member_soft_leave.sql
+    ├── 005_d4_expense_permissions.sql
+    ├── 006_g4_receipt_storage_policy.sql
+    ├── 007_d7_regenerate_invite_code.sql
+    ├── 008_f5_expense_edit_history.sql
+    ├── 009_f3_partial_settlement.sql
+    ├── 010_f6_leave_transfer_archive.sql
+    ├── 011_f1_claim_guest_member.sql
+    ├── 012_f2_recurring_expenses.sql
+    └── 013_f18_record_guest_settlement.sql
 ```
 
 ## Kurulum (Supabase + Yerel Geliştirme)
@@ -59,6 +68,15 @@ supabase/
    2. `supabase/migrations/002_d5_settlement_security.sql`
    3. `supabase/migrations/003_d3_split_sum_constraint.sql`
    4. `supabase/migrations/004_d1_member_soft_leave.sql`
+   5. `supabase/migrations/005_d4_expense_permissions.sql`
+   6. `supabase/migrations/006_g4_receipt_storage_policy.sql`
+   7. `supabase/migrations/007_d7_regenerate_invite_code.sql`
+   8. `supabase/migrations/008_f5_expense_edit_history.sql`
+   9. `supabase/migrations/009_f3_partial_settlement.sql`
+   10. `supabase/migrations/010_f6_leave_transfer_archive.sql`
+   11. `supabase/migrations/011_f1_claim_guest_member.sql`
+   12. `supabase/migrations/012_f2_recurring_expenses.sql`
+   13. `supabase/migrations/013_f18_record_guest_settlement.sql`
 3. Proje kökünde (git tarafından yok sayılan) `dart_defines.json` dosyası oluşturun:
    ```json
    {

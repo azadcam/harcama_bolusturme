@@ -118,6 +118,12 @@ abstract class OrtakRepository {
   });
   Future<void> approveSettlementRequest(String requestId);
   Future<void> rejectSettlementRequest(String requestId);
+  Future<String> recordGuestSettlement({
+    required String groupId,
+    required String fromMemberId,
+    required String toMemberId,
+    required double amount,
+  });
 
   // Misafir Üyeyi Gerçek Kullanıcıya Bağlama
   Future<void> requestGuestClaim({

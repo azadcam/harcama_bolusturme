@@ -24,6 +24,18 @@ abstract final class AppStrings {
 
   // Aksiyonlar
   static const String pay = 'Öde';
+  static const String recordPayment = 'Ödemeyi kaydet';
+  static const String recordGuestPaymentTitle = 'Misafir Ödemesini Kaydet';
+  static const String recordPartialPayment = 'Kısmi Ödemeyi Kaydet';
+  static const String amountToRecordLabel = 'Kaydedilecek Tutar (₺)';
+  static const String amountToRecordShort = 'Kaydedilecek';
+  static const String fullPaymentLabel = 'Tam Ödeme';
+  static const String guestPaymentRecorded =
+      'Misafir ödemesi kaydedildi ve bakiye güncellendi.';
+  static const String guestPartialPaymentRecorded =
+      'Kısmi misafir ödemesi kaydedildi ve bakiye güncellendi.';
+  static const String paymentAmountPositiveError =
+      'Ödeme tutarı 0,00 ₺ değerinden büyük olmalıdır.';
   static const String remind = 'Hatırlat';
   static const String approve = 'Onayla';
   static const String reject = 'Reddet';

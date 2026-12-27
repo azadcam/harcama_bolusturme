@@ -1005,6 +1005,41 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<String> recordGuestSettlement({
+    required String groupId,
+    required String fromMemberId,
+    required String toMemberId,
+    required double amount,
+  }) async {
+    final amountKurus = DebtSimplifier.toKurus(amount);
+    if (amountKurus <= 0) {
+      throw const OrtakException(
+        'Ödeme tutarı sıfırdan büyük olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    try {
+      final result = await _rpc(
+        'record_guest_settlement',
+        params: {
+          'p_group_id': groupId,
+          'p_from_member_id': fromMemberId,
+          'p_to_member_id': toMemberId,
+          'p_amount': DebtSimplifier.fromKurus(amountKurus),
+        },
+      );
+      return result?.toString() ?? '';
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'recordGuestSettlement',
+        fallbackMessage: 'Misafir ödemesi kaydedilemedi.',
+      );
+    }
+  }
+
+  @override
   Future<void> requestGuestClaim({
     required String groupId,
     required String guestMemberId,
