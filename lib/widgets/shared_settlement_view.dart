@@ -5,6 +5,7 @@ import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
+import '../screens/member_statement_screen.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../services/iban_helper.dart';
@@ -144,6 +145,18 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
             }
           }
         },
+      ),
+    );
+  }
+
+  void _openMemberStatement(BuildContext context, SharedGroupMember member) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MemberStatementScreen(
+          data: widget.data,
+          member: member,
+          currentUserId: widget.repository.currentUserId,
+        ),
       ),
     );
   }
@@ -446,54 +459,69 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                         '${balKurus > 0 ? '+' : ''}${formatCurrency(bal)}';
                     return Semantics(
                       container: true,
-                      label: '$memberTitle, $amountText',
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.md,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            MemberAvatar(
-                              key: ValueKey('settlement-avatar-${m.id}'),
-                              name: m.displayName,
-                              colorIndex: colorIndices[m.id] ?? 0,
-                              radius: 16,
+                      button: true,
+                      label:
+                          '$memberTitle, $amountText, ${AppStrings.whyThisAmount}',
+                      child: InkWell(
+                        borderRadius: AppRadii.cardBorder,
+                        onTap: () => _openMemberStatement(context, m),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.lg,
+                              vertical: AppSpacing.md,
                             ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Wrap(
-                                    spacing: AppSpacing.sm,
-                                    runSpacing: AppSpacing.xs,
-                                    alignment: WrapAlignment.spaceBetween,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                MemberAvatar(
+                                  key: ValueKey('settlement-avatar-${m.id}'),
+                                  name: m.displayName,
+                                  colorIndex: colorIndices[m.id] ?? 0,
+                                  radius: 16,
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
                                     crossAxisAlignment:
-                                        WrapCrossAlignment.center,
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        memberTitle,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                      Wrap(
+                                        spacing: AppSpacing.sm,
+                                        runSpacing: AppSpacing.xs,
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            memberTitle,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          Text(
+                                            amountText,
+                                            style: AppTypography.amountSmall(
+                                              context,
+                                              color: color,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      Text(
-                                        amountText,
-                                        style: AppTypography.amountSmall(
-                                          context,
-                                          color: color,
-                                        ),
-                                      ),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      badge,
                                     ],
                                   ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  badge,
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     );
@@ -544,72 +572,100 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
               toMember: transfer.toMember,
               userId: uid,
             );
+            final statementTarget = amCreditor
+                ? transfer.toMember
+                : transfer.fromMember;
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            '${memberLabels[transfer.fromMember.id] ?? transfer.fromMember.displayName} → ${memberLabels[transfer.toMember.id] ?? transfer.toMember.displayName}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${memberLabels[transfer.fromMember.id] ?? transfer.fromMember.displayName} → ${memberLabels[transfer.toMember.id] ?? transfer.toMember.displayName}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                formatCurrency(transfer.amount),
+                                style: AppTypography.amountSmall(
+                                  context,
+                                  color: AppTheme.neutralFor(context),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            formatCurrency(transfer.amount),
-                            style: AppTypography.amountSmall(
-                              context,
-                              color: AppTheme.neutralFor(context),
+                          if (amDebtor)
+                            Semantics(
+                              button: true,
+                              label:
+                                  '${transfer.toMember.displayName} kişisine ${formatCurrency(transfer.amount)} öde',
+                              child: FilledButton(
+                                onPressed: () =>
+                                    _openPaySheet(context, transfer),
+                                child: const Text(AppStrings.pay),
+                              ),
+                            )
+                          else if (canRecordGuest)
+                            Semantics(
+                              button: true,
+                              label:
+                                  '${transfer.fromMember.displayName} misafir ödemesini kaydet',
+                              child: FilledButton(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                ),
+                                onPressed: () => _openGuestSettlementSheet(
+                                  context,
+                                  transfer,
+                                  memberLabels,
+                                ),
+                                child: const Text(AppStrings.recordPayment),
+                              ),
+                            )
+                          else if (amCreditor)
+                            Semantics(
+                              button: true,
+                              label:
+                                  '${transfer.fromMember.displayName} kişisine hatırlat',
+                              child: OutlinedButton.icon(
+                                onPressed: () =>
+                                    _sendReminder(context, transfer),
+                                icon: const Icon(
+                                  Icons.share_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text(AppStrings.remind),
+                              ),
                             ),
-                          ),
                         ],
                       ),
-                      if (amDebtor)
-                        Semantics(
-                          button: true,
-                          label:
-                              '${transfer.toMember.displayName} kişisine ${formatCurrency(transfer.amount)} öde',
-                          child: FilledButton(
-                            onPressed: () => _openPaySheet(context, transfer),
-                            child: const Text(AppStrings.pay),
-                          ),
-                        )
-                      else if (canRecordGuest)
-                        Semantics(
-                          button: true,
-                          label:
-                              '${transfer.fromMember.displayName} misafir ödemesini kaydet',
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                            ),
-                            onPressed: () => _openGuestSettlementSheet(
-                              context,
-                              transfer,
-                              memberLabels,
-                            ),
-                            child: const Text(AppStrings.recordPayment),
-                          ),
-                        )
-                      else if (amCreditor)
-                        Semantics(
-                          button: true,
-                          label:
-                              '${transfer.fromMember.displayName} kişisine hatırlat',
-                          child: OutlinedButton.icon(
-                            onPressed: () => _sendReminder(context, transfer),
-                            icon: const Icon(Icons.share_outlined, size: 16),
-                            label: const Text(AppStrings.remind),
+                      const SizedBox(height: AppSpacing.xs),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
                           ),
                         ),
+                        onPressed: () =>
+                            _openMemberStatement(context, statementTarget),
+                        icon: const Icon(Icons.help_outline_rounded, size: 18),
+                        label: const Text(AppStrings.whyThisAmount),
+                      ),
                     ],
                   ),
                 ),
