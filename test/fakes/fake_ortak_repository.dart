@@ -1176,6 +1176,66 @@ class FakeOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<void> restoreExpense({
+    required String groupId,
+    required String expenseId,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+
+    final index = expenses.indexWhere(
+      (e) => e.id == expenseId && e.groupId == groupId,
+    );
+    if (index < 0) {
+      throw const OrtakException('Harcama bulunamadı.');
+    }
+
+    final expense = expenses[index];
+    if (expense.isSettlement) {
+      throw const OrtakException(
+        'Bu işlem yalnızca harcama kayıtları için kullanılabilir.',
+      );
+    }
+    if (!expense.isDeleted || expense.deletedAt == null) {
+      throw const OrtakException('Bu harcama zaten aktif.');
+    }
+
+    final group = groups.where((g) => g.id == groupId).firstOrNull;
+    final isAuthorized = expense.deletedBy == uid || group?.createdBy == uid;
+    if (!isAuthorized) {
+      throw const OrtakException(
+        'Bu harcamayı yalnızca iptal eden kişi veya grup kurucusu geri alabilir.',
+        type: OrtakErrorType.permission,
+      );
+    }
+
+    if (DateTime.now().difference(expense.deletedAt!) >
+        const Duration(minutes: 5)) {
+      throw const OrtakException(
+        'Harcama geri alma süresi (5 dakika) doldu.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    expenses[index] = expense.copyWith(clearDeleted: true);
+    final me = profiles[uid];
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: me?.fullName ?? 'Üye',
+        actionType: 'expense_restored',
+        description:
+            '${me?.fullName ?? 'Üye'} "${expense.title}" harcamasını geri aldı.',
+        amount: expense.totalAmount,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
   Future<void> createSettlementRequest({
     required String groupId,
     required String fromMemberId,

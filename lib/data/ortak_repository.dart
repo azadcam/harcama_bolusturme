@@ -134,6 +134,10 @@ abstract class OrtakRepository {
     required String groupId,
     required String expenseId,
   });
+  Future<void> restoreExpense({
+    required String groupId,
+    required String expenseId,
+  });
 
   // İki Aşamalı Mahsuplaşma Talepleri ve Dekont Depolama
   Future<String?> uploadPaymentReceiptImage({

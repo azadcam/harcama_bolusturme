@@ -254,4 +254,9 @@ abstract final class AppStrings {
       'Ev arkadaşların, tatil veya ortak masraflar için ilk grubunu oluştur ya da davet koduyla katıl.';
   static const String createFirstGroup = 'İlk grubunu oluştur';
   static const String joinByCode = 'Kodla katıl';
+
+  // Silme sonrası geri alma
+  static const String expenseDeletedMessage = 'Harcama silindi';
+  static const String undoAction = 'Geri al';
+  static const String expenseRestoredMessage = 'Harcama geri alındı.';
 }
