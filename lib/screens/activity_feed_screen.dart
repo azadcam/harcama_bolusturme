@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_strings.dart';
@@ -6,6 +5,7 @@ import '../data/ortak_repository.dart';
 import '../models/activity_log.dart';
 import '../models/payment_method.dart';
 import '../models/shared_group.dart';
+import '../services/activity_feed_formatter.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
 import '../services/member_display_helper.dart';
@@ -21,10 +21,12 @@ class ActivityFeedScreen extends StatefulWidget {
     super.key,
     required this.repository,
     this.onPendingCountChanged,
+    this.nowProvider,
   });
 
   final OrtakRepository repository;
   final ValueChanged<int>? onPendingCountChanged;
+  final DateTime Function()? nowProvider;
 
   @override
   State<ActivityFeedScreen> createState() => _ActivityFeedScreenState();
@@ -59,9 +61,9 @@ class _SettlementLogMeta {
 }
 
 class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
-  static final DateFormat _timestampFormat = DateFormat('dd.MM.yyyy HH:mm');
-
   List<ActivityLog> _logs = const [];
+  Map<String, String> _groupNamesById = const {};
+  String? _currentUserFullName;
   Map<String, _SettlementLogMeta> _settlementMetaByLogId = const {};
   List<_PendingApprovalItem> _pendingApprovals = const [];
   List<PendingGuestClaimItem> _pendingGuestClaims = const [];
@@ -81,7 +83,22 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       final groups = await widget.repository.getGroupsWithDetails(
         includeArchived: true,
       );
+      final profile = await widget.repository.getMyProfile();
       final uid = widget.repository.currentUserId;
+      final groupNames = <String, String>{
+        for (final g in groups) g.group.id: g.group.name,
+      };
+      String? resolvedUserName = profile?.fullName.trim();
+      if ((resolvedUserName == null || resolvedUserName.isEmpty) &&
+          uid != null) {
+        for (final g in groups) {
+          final me = g.members.where((m) => m.userId == uid).firstOrNull;
+          if (me != null && me.displayName.trim().isNotEmpty) {
+            resolvedUserName = me.displayName.trim();
+            break;
+          }
+        }
+      }
       final pending = <_PendingApprovalItem>[];
 
       if (uid != null) {
@@ -136,6 +153,8 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       if (!mounted) return;
       setState(() {
         _logs = logs;
+        _groupNamesById = groupNames;
+        _currentUserFullName = resolvedUserName;
         _settlementMetaByLogId = metaByLogId;
         _pendingApprovals = pending;
         _pendingGuestClaims = pendingClaims;
@@ -530,63 +549,144 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                     const SizedBox(height: 12),
                   ],
                   if (_logs.isNotEmpty) ...[
-                    Text(
-                      'Son Hareketler',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ..._logs.map((log) {
-                      final meta = _settlementMetaByLogId[log.id];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Card(
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: colorScheme.primary.withValues(
-                                alpha: 0.12,
-                              ),
-                              foregroundColor: colorScheme.primary,
-                              child: Icon(_iconFor(log.actionType), size: 20),
-                            ),
-                            title: Text(
-                              log.description,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(_timestampFormat.format(log.createdAt)),
-                                if (meta != null) ...[
-                                  const SizedBox(height: AppSpacing.xs),
-                                  PaymentDetailsSection(
-                                    paymentMethod: meta.paymentMethod,
-                                    paymentNote: meta.paymentNote,
-                                    paymentReceiptPath: meta.paymentReceiptPath,
-                                    repository: widget.repository,
-                                    compact: true,
+                    Builder(
+                      builder: (context) {
+                        final now = (widget.nowProvider ?? DateTime.now)();
+                        final dayGroups = ActivityFeedFormatter.groupByDay(
+                          _logs,
+                          now: now,
+                        );
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var g = 0; g < dayGroups.length; g++) ...[
+                              if (g > 0) const SizedBox(height: AppSpacing.md),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.sm,
+                                ),
+                                child: Text(
+                                  dayGroups[g].header,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onSurfaceVariant,
                                   ),
-                                ],
-                              ],
-                            ),
-                            trailing: log.amount == null
-                                ? null
-                                : Text(
-                                    formatCurrency(log.amount!),
-                                    style: AppTheme.tabularStyle(
-                                      TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: AppTheme.neutralFor(context),
+                                ),
+                              ),
+                              ...dayGroups[g].logs.map((log) {
+                                final meta = _settlementMetaByLogId[log.id];
+                                final groupName =
+                                    _groupNamesById[log.groupId] ??
+                                    AppStrings.defaultGroupLabel;
+                                final description =
+                                    ActivityFeedFormatter.formatDescriptionForUser(
+                                      log,
+                                      currentUserFullName: _currentUserFullName,
+                                    );
+                                final relativeTime =
+                                    ActivityFeedFormatter.formatRelativeTime(
+                                      log.createdAt,
+                                      now: now,
+                                    );
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: Card(
+                                    child: ListTile(
+                                      leading: CircleAvatar(
+                                        backgroundColor: colorScheme.primary
+                                            .withValues(alpha: 0.12),
+                                        foregroundColor: colorScheme.primary,
+                                        child: Icon(
+                                          _iconFor(log.actionType),
+                                          size: 20,
+                                        ),
                                       ),
+                                      title: Text(
+                                        description,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      subtitle: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const SizedBox(height: 2),
+                                          Wrap(
+                                            spacing: AppSpacing.sm,
+                                            runSpacing: 2,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            children: [
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.groups_outlined,
+                                                    size: 14,
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    groupName,
+                                                    style: theme
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: colorScheme
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                              Text(
+                                                '• $relativeTime',
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                      color: colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (meta != null) ...[
+                                            const SizedBox(
+                                              height: AppSpacing.xs,
+                                            ),
+                                            PaymentDetailsSection(
+                                              paymentMethod: meta.paymentMethod,
+                                              paymentNote: meta.paymentNote,
+                                              paymentReceiptPath:
+                                                  meta.paymentReceiptPath,
+                                              repository: widget.repository,
+                                              compact: true,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      trailing: log.amount == null
+                                          ? null
+                                          : Text(
+                                              formatCurrency(log.amount!),
+                                              style: AppTypography.amountSmall(
+                                                context,
+                                                color: AppTheme.neutralFor(
+                                                  context,
+                                                ),
+                                              ),
+                                            ),
                                     ),
                                   ),
-                          ),
-                        ),
-                      );
-                    }),
+                                );
+                              }),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
                   ],
                 ],
               ),

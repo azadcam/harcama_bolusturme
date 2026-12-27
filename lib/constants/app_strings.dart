@@ -135,6 +135,15 @@ abstract final class AppStrings {
   static const String guestTag = '(misafir)';
   static const String leftTag = '(Ayrıldı)';
 
+  // Akış zaman ve grup etiketleri
+  static const String youLabel = 'Sen';
+  static const String justNow = 'Az önce';
+  static const String today = 'Bugün';
+  static const String yesterday = 'Dün';
+  static const String defaultGroupLabel = 'Grup';
+  static String minutesAgo(int minutes) => '$minutes dk önce';
+  static String hoursAgo(int hours) => '$hours saat önce';
+
   // Şifre sıfırlama
   static const String forgotPassword = 'Şifremi unuttum';
   static const String resetPasswordTitle = 'Şifre Sıfırlama';
