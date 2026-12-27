@@ -204,4 +204,24 @@ abstract final class AppStrings {
   static const String statementTransfersTitle = 'Önerilen Transfer Zinciri';
   static const String statementNoTransfers =
       'Tüm hesaplar dengede; transfer gerekmiyor.';
+
+  // Harcama arama ve filtreleme
+  static const String expenseSearchHint = 'Harcama veya not ara...';
+  static const String filterButtonLabel = 'Filtrele';
+  static const String clearFilters = 'Filtreleri temizle';
+  static const String filterPersonLabel = 'Kişi';
+  static const String filterCategoryLabel = 'Kategori';
+  static const String filterDateRangeLabel = 'Tarih aralığı';
+  static const String filterAmountRangeLabel = 'Tutar aralığı (₺)';
+  static const String filterMinAmountHint = 'Min ₺';
+  static const String filterMaxAmountHint = 'Max ₺';
+  static const String filterAllOption = 'Tümü';
+  static const String filterSelectDateRange = 'Tarih seç';
+  static const String filterPresetLast7Days = 'Son 7 gün';
+  static const String filterPresetLast30Days = 'Son 30 gün';
+  static const String filterPresetThisMonth = 'Bu ay';
+  static const String filterEmptyTitle = 'Eşleşen harcama bulunamadı';
+  static const String filterEmptySubtitle =
+      'Arama veya filtre kriterlerini değiştirip tekrar deneyin.';
+  static String activeFiltersCount(int count) => '$count aktif filtre';
 }

@@ -8,9 +8,11 @@ import 'package:share_plus/share_plus.dart';
 
 import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
+import '../models/expense.dart';
 import '../models/guest_claim_request.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
+import '../services/expense_filter.dart';
 import '../services/formatters.dart';
 import '../services/member_display_helper.dart';
 import '../theme/app_theme.dart';
@@ -46,6 +48,11 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
   bool _hasGeneratedRecurring = false;
   String? _errorMessage;
   StreamSubscription<void>? _realtimeSub;
+  final _searchController = TextEditingController();
+  final _minAmountController = TextEditingController();
+  final _maxAmountController = TextEditingController();
+  ExpenseFilterCriteria _filterCriteria = ExpenseFilterCriteria.empty;
+  bool _isFilterExpanded = false;
 
   @override
   void initState() {
@@ -73,7 +80,439 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
   @override
   void dispose() {
     _realtimeSub?.cancel();
+    _searchController.dispose();
+    _minAmountController.dispose();
+    _maxAmountController.dispose();
     super.dispose();
+  }
+
+  void _clearFilters() {
+    _searchController.clear();
+    _minAmountController.clear();
+    _maxAmountController.clear();
+    setState(() {
+      _filterCriteria = ExpenseFilterCriteria.empty;
+    });
+  }
+
+  void _applyAmountInputs() {
+    final minParsed = parseAmount(_minAmountController.text);
+    final maxParsed = parseAmount(_maxAmountController.text);
+    final minKurus = (minParsed != null && minParsed >= 0)
+        ? DebtSimplifier.toKurus(minParsed)
+        : null;
+    final maxKurus = (maxParsed != null && maxParsed >= 0)
+        ? DebtSimplifier.toKurus(maxParsed)
+        : null;
+    setState(() {
+      _filterCriteria = _filterCriteria.copyWith(
+        minAmountKurus: minKurus,
+        clearMinAmount: minKurus == null,
+        maxAmountKurus: maxKurus,
+        clearMaxAmount: maxKurus == null,
+      );
+    });
+  }
+
+  Future<void> _pickDateRange() async {
+    final now = DateTime.now();
+    final initialRange =
+        (_filterCriteria.startDate != null && _filterCriteria.endDate != null)
+        ? DateTimeRange(
+            start: _filterCriteria.startDate!,
+            end: _filterCriteria.endDate!,
+          )
+        : null;
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      initialDateRange: initialRange,
+      helpText: AppStrings.filterDateRangeLabel,
+      cancelText: AppStrings.cancel,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _filterCriteria = _filterCriteria.copyWith(
+        startDate: picked.start,
+        endDate: picked.end,
+      );
+    });
+  }
+
+  void _applyDatePreset(DateTime start, DateTime end) {
+    setState(() {
+      _filterCriteria = _filterCriteria.copyWith(
+        startDate: start,
+        endDate: end,
+      );
+    });
+  }
+
+  String _formatDateRangeLabel(DateTime? start, DateTime? end) {
+    if (start != null && end != null) {
+      return '${formatDate(start)} – ${formatDate(end)}';
+    }
+    if (start != null) return '${formatDate(start)}+';
+    if (end != null) return '≤ ${formatDate(end)}';
+    return AppStrings.filterSelectDateRange;
+  }
+
+  String _formatAmountRangeLabel(int? minKurus, int? maxKurus) {
+    if (minKurus != null && maxKurus != null) {
+      return '${formatCurrency(DebtSimplifier.fromKurus(minKurus))} – '
+          '${formatCurrency(DebtSimplifier.fromKurus(maxKurus))}';
+    }
+    if (minKurus != null) {
+      return '≥ ${formatCurrency(DebtSimplifier.fromKurus(minKurus))}';
+    }
+    if (maxKurus != null) {
+      return '≤ ${formatCurrency(DebtSimplifier.fromKurus(maxKurus))}';
+    }
+    return AppStrings.filterAmountRangeLabel;
+  }
+
+  List<Widget> _buildFilterControls(
+    SharedGroupDetailData data,
+    Map<String, String> memberLabels,
+  ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final activeCount = _filterCriteria.activeFilterCount;
+    final categories = <String>{
+      ...ExpenseCategories.all,
+      ...data.expenses.map((e) => e.category),
+    }.toList();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    return [
+      TextField(
+        key: const ValueKey('expense-search-field'),
+        controller: _searchController,
+        decoration: InputDecoration(
+          hintText: AppStrings.expenseSearchHint,
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _filterCriteria.hasQuery
+              ? IconButton(
+                  tooltip: 'Aramayı temizle',
+                  style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() {
+                      _filterCriteria = _filterCriteria.copyWith(query: '');
+                    });
+                  },
+                  icon: const Icon(Icons.close_rounded),
+                )
+              : null,
+        ),
+        onChanged: (value) {
+          setState(() {
+            _filterCriteria = _filterCriteria.copyWith(query: value);
+          });
+        },
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _isFilterExpanded
+              ? FilledButton.tonalIcon(
+                  key: const ValueKey('toggle-filter-panel'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: () =>
+                      setState(() => _isFilterExpanded = !_isFilterExpanded),
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: Text(
+                    activeCount > 0
+                        ? '${AppStrings.filterButtonLabel} ($activeCount)'
+                        : AppStrings.filterButtonLabel,
+                  ),
+                )
+              : OutlinedButton.icon(
+                  key: const ValueKey('toggle-filter-panel'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: () =>
+                      setState(() => _isFilterExpanded = !_isFilterExpanded),
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: Text(
+                    activeCount > 0
+                        ? '${AppStrings.filterButtonLabel} ($activeCount)'
+                        : AppStrings.filterButtonLabel,
+                  ),
+                ),
+          if (_filterCriteria.hasActiveFilters) ...[
+            Semantics(
+              container: true,
+              label: AppStrings.activeFiltersCount(activeCount),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.primary.withValues(alpha: 0.12),
+                  borderRadius: AppRadii.pillBorder,
+                  border: Border.all(
+                    color: colorScheme.primary.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.filter_alt_rounded,
+                      size: 16,
+                      color: colorScheme.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      AppStrings.activeFiltersCount(activeCount),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            TextButton.icon(
+              key: const ValueKey('clear-filters-button'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: _clearFilters,
+              icon: const Icon(Icons.filter_list_off_rounded, size: 18),
+              label: const Text(AppStrings.clearFilters),
+            ),
+          ],
+          if (_filterCriteria.hasMember)
+            InputChip(
+              label: Text(memberLabels[_filterCriteria.memberId] ?? 'Üye'),
+              onDeleted: () => setState(() {
+                _filterCriteria = _filterCriteria.copyWith(clearMember: true);
+              }),
+            ),
+          if (_filterCriteria.hasCategory)
+            InputChip(
+              label: Text(_filterCriteria.category!),
+              onDeleted: () => setState(() {
+                _filterCriteria = _filterCriteria.copyWith(clearCategory: true);
+              }),
+            ),
+          if (_filterCriteria.hasDateRange)
+            InputChip(
+              label: Text(
+                _formatDateRangeLabel(
+                  _filterCriteria.startDate,
+                  _filterCriteria.endDate,
+                ),
+              ),
+              onDeleted: () => setState(() {
+                _filterCriteria = _filterCriteria.copyWith(
+                  clearDateRange: true,
+                );
+              }),
+            ),
+          if (_filterCriteria.hasAmountRange)
+            InputChip(
+              label: Text(
+                _formatAmountRangeLabel(
+                  _filterCriteria.minAmountKurus,
+                  _filterCriteria.maxAmountKurus,
+                ),
+              ),
+              onDeleted: () {
+                _minAmountController.clear();
+                _maxAmountController.clear();
+                setState(() {
+                  _filterCriteria = _filterCriteria.copyWith(
+                    clearAmountRange: true,
+                  );
+                });
+              },
+            ),
+        ],
+      ),
+      if (_isFilterExpanded) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Card(
+          key: const ValueKey('expense-filter-panel'),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppStrings.filterPersonLabel,
+                  style: AppTypography.sectionTitle(context),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    ChoiceChip(
+                      label: const Text(AppStrings.filterAllOption),
+                      selected: !_filterCriteria.hasMember,
+                      onSelected: (_) => setState(() {
+                        _filterCriteria = _filterCriteria.copyWith(
+                          clearMember: true,
+                        );
+                      }),
+                    ),
+                    ...data.members.map((m) {
+                      final selected = _filterCriteria.memberId == m.id;
+                      return ChoiceChip(
+                        label: Text(memberLabels[m.id] ?? m.displayName),
+                        selected: selected,
+                        onSelected: (isSelected) => setState(() {
+                          _filterCriteria = isSelected
+                              ? _filterCriteria.copyWith(memberId: m.id)
+                              : _filterCriteria.copyWith(clearMember: true);
+                        }),
+                      );
+                    }),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  AppStrings.filterCategoryLabel,
+                  style: AppTypography.sectionTitle(context),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    ChoiceChip(
+                      label: const Text(AppStrings.filterAllOption),
+                      selected: !_filterCriteria.hasCategory,
+                      onSelected: (_) => setState(() {
+                        _filterCriteria = _filterCriteria.copyWith(
+                          clearCategory: true,
+                        );
+                      }),
+                    ),
+                    ...categories.map((cat) {
+                      final selected = _filterCriteria.category == cat;
+                      return ChoiceChip(
+                        label: Text(cat),
+                        selected: selected,
+                        onSelected: (isSelected) => setState(() {
+                          _filterCriteria = isSelected
+                              ? _filterCriteria.copyWith(category: cat)
+                              : _filterCriteria.copyWith(clearCategory: true);
+                        }),
+                      );
+                    }),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  AppStrings.filterDateRangeLabel,
+                  style: AppTypography.sectionTitle(context),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: _pickDateRange,
+                      icon: const Icon(Icons.date_range_outlined, size: 18),
+                      label: Text(
+                        _formatDateRangeLabel(
+                          _filterCriteria.startDate,
+                          _filterCriteria.endDate,
+                        ),
+                      ),
+                    ),
+                    ActionChip(
+                      label: const Text(AppStrings.filterPresetLast7Days),
+                      onPressed: () => _applyDatePreset(
+                        today.subtract(const Duration(days: 6)),
+                        today,
+                      ),
+                    ),
+                    ActionChip(
+                      label: const Text(AppStrings.filterPresetLast30Days),
+                      onPressed: () => _applyDatePreset(
+                        today.subtract(const Duration(days: 29)),
+                        today,
+                      ),
+                    ),
+                    ActionChip(
+                      label: const Text(AppStrings.filterPresetThisMonth),
+                      onPressed: () => _applyDatePreset(
+                        DateTime(today.year, today.month, 1),
+                        today,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  AppStrings.filterAmountRangeLabel,
+                  style: AppTypography.sectionTitle(context),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('filter-min-amount'),
+                        controller: _minAmountController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        style: AppTypography.tabular(
+                          theme.textTheme.bodyMedium,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: AppStrings.filterMinAmountHint,
+                          isDense: true,
+                        ),
+                        onChanged: (_) => _applyAmountInputs(),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('filter-max-amount'),
+                        controller: _maxAmountController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        style: AppTypography.tabular(
+                          theme.textTheme.bodyMedium,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: AppStrings.filterMaxAmountHint,
+                          isDense: true,
+                        ),
+                        onChanged: (_) => _applyAmountInputs(),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      const SizedBox(height: AppSpacing.md),
+    ];
   }
 
   Future<void> _loadData() async {
@@ -943,15 +1382,46 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
       );
     }
 
+    items.addAll(_buildFilterControls(data, memberLabels));
+
+    final filteredExpenses = ExpenseFilter.apply(
+      expenses: data.expenses,
+      splits: data.splits,
+      criteria: _filterCriteria,
+    );
+
+    if (filteredExpenses.isEmpty) {
+      items.add(
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.lg),
+          child: FintechEmptyState(
+            icon: Icons.filter_list_off_rounded,
+            title: AppStrings.filterEmptyTitle,
+            subtitle: AppStrings.filterEmptySubtitle,
+            action: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: _clearFilters,
+              icon: const Icon(Icons.filter_list_off_rounded),
+              label: const Text(AppStrings.clearFilters),
+            ),
+          ),
+        ),
+      );
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        children: items,
+      );
+    }
+
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-      itemCount: items.length + data.expenses.length,
+      itemCount: items.length + filteredExpenses.length,
       separatorBuilder: (_, index) => index < items.length
           ? const SizedBox.shrink()
           : const SizedBox(height: 10),
       itemBuilder: (context, index) {
         if (index < items.length) return items[index];
-        final expense = data.expenses[index - items.length];
+        final expense = filteredExpenses[index - items.length];
         final payerName = memberLabels[expense.payerMemberId] ?? 'Üye';
         final canManage = data.canManageExpense(
           expense,
