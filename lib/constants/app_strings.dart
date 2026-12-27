@@ -9,6 +9,39 @@ abstract final class AppStrings {
   static const String navProfile = 'Profil';
   static const String quickAddExpenseTooltip = 'Hızlı Harcama Ekle';
 
+  // Kişi ekle ve davet paylaşımı
+  static const String addPersonTitle = 'Kişi ekle';
+  static const String addPersonSubtitle =
+      'Son çalışılan kişilerden seçin, kullanıcı kodu ile arayın veya davet paylaşın.';
+  static const String recentPeopleTitle = 'Son çalışılan kişiler';
+  static const String recentPeopleEmpty =
+      'Ortak gruplarınızda henüz başka kayıtlı kişi yok.';
+  static const String addByUserCodeTitle = 'Kullanıcı kodu ile ekle';
+  static const String userCodeLabel = 'Kullanıcı kodu';
+  static const String userCodeHint = 'Örn. ORT-2002';
+  static const String userCodeNotFound =
+      'Bu kullanıcı kodu ile eşleşen bir kişi bulunamadı.';
+  static const String copyUserCodeTooltip = 'Kullanıcı kodunu kopyala';
+  static const String qrAndInviteTitle = 'QR kodun ve davet paylaşımı';
+  static const String shareInviteButton = 'Davet metnini paylaş';
+  static const String shareUserCodeHint =
+      'Arkadaşlarınız sizi bu kullanıcı kodu veya QR kod ile ekleyebilir.';
+  static const String savedPeopleTitle = 'Kayıtlı kişiler';
+  static const String savedPeopleEmptyTitle = 'Henüz kayıtlı kişi yok';
+  static const String savedPeopleEmptySubtitle =
+      'Yukarıdan kullanıcı kodu arayarak kişi ekleyebilir veya QR kodunuzu paylaşabilirsiniz.';
+  static const String addToGroupButton = 'Gruba ekle';
+  static const String addToPeopleButton = 'Kişilere ekle';
+  static const String addedTag = 'Ekli';
+  static const String inGroupTag = 'Grupta';
+  static const String searchButton = 'Ara';
+  static const String addButton = 'Ekle';
+  static const String removePersonTooltip = 'Kişiyi çıkar';
+  static String startGroupWithSelected(int count) =>
+      'Seçilenlerle Grup Başlat ($count)';
+  static String inviteShareText(String fullName, String userCode) =>
+      'Ortak uygulamasında $fullName ile harcama paylaşmak için kullanıcı kodu: $userCode';
+
   // Özet ve bakiye durumları (suçlayıcı olmayan doğal ton)
   static const String overallSummary = 'Genel Durum';
   static const String totalExpenseLabel = 'Toplam harcama';
