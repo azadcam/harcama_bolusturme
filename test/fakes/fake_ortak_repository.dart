@@ -62,9 +62,17 @@ class FakeOrtakRepository implements OrtakRepository {
   final List<RecurringExpense> recurringExpenses = [];
 
   final _authController = StreamController<String?>.broadcast();
+  final _authEventController =
+      StreamController<OrtakAuthStateChange>.broadcast();
   final Map<String, StreamController<void>> _groupStreams = {};
   int _counter = 100;
   String? _currentUserId;
+
+  String? lastResetEmail;
+  String? lastResetRedirectTo;
+  OrtakException? resetPasswordError;
+  String? lastUpdatedPassword;
+  OrtakException? updatePasswordError;
 
   String _nextId(String prefix) => '$prefix-${++_counter}';
 
@@ -153,8 +161,63 @@ class FakeOrtakRepository implements OrtakRepository {
   @override
   bool get isSignedIn => _currentUserId != null;
 
+  void emitPasswordRecovery({String? userId}) {
+    if (userId != null) {
+      _currentUserId = userId;
+      _authController.add(_currentUserId);
+    }
+    _authEventController.add(
+      OrtakAuthStateChange(
+        event: OrtakAuthEvent.passwordRecovery,
+        userId: userId ?? _currentUserId,
+      ),
+    );
+  }
+
   @override
   Stream<String?> authStateChanges() => _authController.stream;
+
+  @override
+  Stream<OrtakAuthStateChange> authEvents() => _authEventController.stream;
+
+  @override
+  Future<void> resetPasswordForEmail(
+    String email, {
+    String redirectTo = OrtakRepository.passwordResetRedirectTo,
+  }) async {
+    final trimmed = email.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)) {
+      throw const OrtakException(
+        'Geçerli bir e-posta adresi girin.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (resetPasswordError != null) {
+      throw resetPasswordError!;
+    }
+    lastResetEmail = trimmed;
+    lastResetRedirectTo = redirectTo;
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    if (newPassword.length < 6) {
+      throw const OrtakException(
+        'Şifre en az 6 karakter olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (updatePasswordError != null) {
+      throw updatePasswordError!;
+    }
+    lastUpdatedPassword = newPassword;
+    _authEventController.add(
+      OrtakAuthStateChange(
+        event: OrtakAuthEvent.userUpdated,
+        userId: _currentUserId,
+      ),
+    );
+  }
 
   @override
   Future<UserProfile> signIn({
@@ -197,6 +260,9 @@ class FakeOrtakRepository implements OrtakRepository {
   Future<void> signOut() async {
     _currentUserId = null;
     _authController.add(null);
+    _authEventController.add(
+      const OrtakAuthStateChange(event: OrtakAuthEvent.signedOut),
+    );
   }
 
   @override

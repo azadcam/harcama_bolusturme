@@ -92,6 +92,14 @@ supabase/
    flutter run --dart-define-from-file=dart_defines.json
    ```
 
+## Şifre Sıfırlama (Supabase URL Configuration)
+
+Şifre sıfırlama e-postasındaki bağlantının Android uygulamasında **Yeni Şifre Belirle** ekranını açabilmesi için Supabase panelinde aşağıdaki ayarı yapın:
+
+1. Supabase Dashboard → **Authentication → URL Configuration** bölümünü açın.
+2. **Redirect URLs** listesine `ortak://reset-callback` adresini ekleyip kaydedin.
+3. E-posta şablonunda (Reset Password) bağlantının bu redirect URL'yi kullanabildiğinden emin olun.
+
 ## Test ve CI/CD
 
 Tüm birim ve widget testleri `FakeOrtakRepository` ile **%100 internetsiz** çalışır:

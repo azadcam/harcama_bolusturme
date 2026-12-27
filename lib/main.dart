@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -6,6 +8,7 @@ import 'data/ortak_repository.dart';
 import 'data/supabase_ortak_repository.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/reset_password_screen.dart';
 import 'services/supabase_config.dart';
 import 'services/theme_controller.dart';
 import 'theme/app_theme.dart';
@@ -94,16 +97,61 @@ class HarcamaBolusturmeApp extends StatefulWidget {
 class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
   late final ThemeController _themeController;
   late bool _isSignedIn;
+  bool _isPasswordRecovery = false;
+  StreamSubscription<OrtakAuthStateChange>? _authEventSub;
 
   @override
   void initState() {
     super.initState();
     _themeController = widget.themeController ?? ThemeController();
     _isSignedIn = widget.repository?.isSignedIn ?? false;
+    _subscribeAuthEvents(widget.repository);
+  }
+
+  @override
+  void didUpdateWidget(covariant HarcamaBolusturmeApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      _authEventSub?.cancel();
+      _isSignedIn = widget.repository?.isSignedIn ?? false;
+      _isPasswordRecovery = false;
+      _subscribeAuthEvents(widget.repository);
+    }
+  }
+
+  void _subscribeAuthEvents(OrtakRepository? repo) {
+    if (repo == null) return;
+    _authEventSub = repo.authEvents().listen((event) {
+      if (!mounted) return;
+      if (event.event == OrtakAuthEvent.passwordRecovery) {
+        setState(() {
+          _isPasswordRecovery = true;
+          _isSignedIn = repo.isSignedIn;
+        });
+      } else if (event.event == OrtakAuthEvent.signedOut) {
+        setState(() {
+          _isPasswordRecovery = false;
+          _isSignedIn = false;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _authEventSub?.cancel();
+    super.dispose();
   }
 
   void _refreshAuthState() {
     setState(() {
+      _isSignedIn = widget.repository?.isSignedIn ?? false;
+    });
+  }
+
+  void _finishPasswordRecovery() {
+    setState(() {
+      _isPasswordRecovery = false;
       _isSignedIn = widget.repository?.isSignedIn ?? false;
     });
   }
@@ -123,6 +171,12 @@ class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
           darkTheme: AppTheme.dark(),
           home: repo == null
               ? const _MissingConfigScreen()
+              : _isPasswordRecovery
+              ? ResetPasswordScreen(
+                  repository: repo,
+                  onPasswordUpdated: _finishPasswordRecovery,
+                  onCancel: _finishPasswordRecovery,
+                )
               : _isSignedIn
               ? HomeShell(
                   repository: repo,

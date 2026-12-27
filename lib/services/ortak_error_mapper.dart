@@ -20,13 +20,17 @@ class OrtakErrorMapper {
     r'Bearer\s+[A-Za-z0-9\-._~+/]+=*',
     caseSensitive: false,
   );
+  static final RegExp _emailPattern = RegExp(
+    r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}',
+  );
 
-  /// Hassas verileri (IBAN, JWT ve Bearer token) log çıktısında maskeler.
+  /// Hassas verileri (IBAN, JWT, Bearer token ve e-posta) log çıktısında maskeler.
   static String sanitizeLogMessage(String raw) {
     return raw
         .replaceAll(_bearerPattern, 'Bearer [MASKED]')
         .replaceAll(_jwtPattern, '[JWT_MASKED]')
-        .replaceAll(_ibanPattern, '[IBAN_MASKED]');
+        .replaceAll(_ibanPattern, '[IBAN_MASKED]')
+        .replaceAll(_emailPattern, '[EMAIL_MASKED]');
   }
 
   static void logError(
