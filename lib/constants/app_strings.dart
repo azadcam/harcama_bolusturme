@@ -73,4 +73,25 @@ abstract final class AppStrings {
   static const String selfTag = '(Ben)';
   static const String guestTag = '(misafir)';
   static const String leftTag = '(Ayrıldı)';
+
+  // Şifre sıfırlama
+  static const String forgotPassword = 'Şifremi unuttum';
+  static const String resetPasswordTitle = 'Şifre Sıfırlama';
+  static const String resetPasswordDescription =
+      'Kayıtlı e-posta adresinizi girin; şifre sıfırlama bağlantısını gönderelim.';
+  static const String sendResetLink = 'Sıfırlama Bağlantısı Gönder';
+  static const String resetLinkSent =
+      'Şifre sıfırlama bağlantısı e-posta adresinize gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.';
+  static const String setNewPasswordTitle = 'Yeni Şifre Belirle';
+  static const String setNewPasswordDescription =
+      'Hesabınız için en az 6 karakterden oluşan yeni bir şifre belirleyin.';
+  static const String newPasswordLabel = 'Yeni Şifre';
+  static const String confirmNewPasswordLabel = 'Yeni Şifre (Tekrar)';
+  static const String updatePasswordButton = 'Şifreyi Güncelle';
+  static const String passwordMinLengthError =
+      'Şifre en az 6 karakter olmalıdır.';
+  static const String passwordMismatchError = 'Şifreler birbiriyle eşleşmiyor.';
+  static const String passwordUpdatedMessage =
+      'Şifreniz güncellendi. Yeni şifrenizle devam edebilirsiniz.';
+  static const String invalidEmailError = 'Geçerli bir e-posta adresi girin.';
 }

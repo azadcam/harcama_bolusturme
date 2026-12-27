@@ -28,17 +28,30 @@ typedef StorageRemover = Future<void> Function(
   List<String> paths,
 );
 
+typedef ResetPasswordInvoker = Future<void> Function(
+  String email, {
+  required String redirectTo,
+});
+
+typedef UpdatePasswordInvoker = Future<void> Function(String newPassword);
+
 class SupabaseOrtakRepository implements OrtakRepository {
   SupabaseOrtakRepository(SupabaseClient client)
     : _client = client,
       _rpcInvoker = null,
       _storageRemover = null,
+      _resetPasswordInvoker = null,
+      _updatePasswordInvoker = null,
+      _authEventsStream = null,
       _overrideUserId = null;
 
   @visibleForTesting
   SupabaseOrtakRepository.withRpcInvoker({
     required this._rpcInvoker,
     this._storageRemover,
+    this._resetPasswordInvoker,
+    this._updatePasswordInvoker,
+    this._authEventsStream,
     String? currentUserId,
   }) : _client = null,
        _overrideUserId = currentUserId;
@@ -46,6 +59,9 @@ class SupabaseOrtakRepository implements OrtakRepository {
   final SupabaseClient? _client;
   final RpcInvoker? _rpcInvoker;
   final StorageRemover? _storageRemover;
+  final ResetPasswordInvoker? _resetPasswordInvoker;
+  final UpdatePasswordInvoker? _updatePasswordInvoker;
+  final Stream<OrtakAuthStateChange>? _authEventsStream;
   final String? _overrideUserId;
 
   SupabaseClient get _requireClient {
@@ -72,11 +88,96 @@ class SupabaseOrtakRepository implements OrtakRepository {
   @override
   bool get isSignedIn => currentUserId != null;
 
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   @override
   Stream<String?> authStateChanges() {
     return _requireClient.auth.onAuthStateChange.map(
       (event) => event.session?.user.id,
     );
+  }
+
+  @override
+  Stream<OrtakAuthStateChange> authEvents() {
+    final testStream = _authEventsStream;
+    if (testStream != null) return testStream;
+    return _requireClient.auth.onAuthStateChange.map((authState) {
+      final mappedEvent = switch (authState.event) {
+        AuthChangeEvent.passwordRecovery => OrtakAuthEvent.passwordRecovery,
+        AuthChangeEvent.signedOut => OrtakAuthEvent.signedOut,
+        AuthChangeEvent.tokenRefreshed => OrtakAuthEvent.tokenRefreshed,
+        AuthChangeEvent.userUpdated => OrtakAuthEvent.userUpdated,
+        _ => OrtakAuthEvent.signedIn,
+      };
+      return OrtakAuthStateChange(
+        event: mappedEvent,
+        userId: authState.session?.user.id,
+      );
+    });
+  }
+
+  @override
+  Future<void> resetPasswordForEmail(
+    String email, {
+    String redirectTo = OrtakRepository.passwordResetRedirectTo,
+  }) async {
+    final trimmed = email.trim();
+    if (!_emailRegex.hasMatch(trimmed)) {
+      throw const OrtakException(
+        'Geçerli bir e-posta adresi girin.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    try {
+      final invoker = _resetPasswordInvoker;
+      if (invoker != null) {
+        await invoker(trimmed, redirectTo: redirectTo);
+        return;
+      }
+      await _requireClient.auth.resetPasswordForEmail(
+        trimmed,
+        redirectTo: redirectTo,
+      );
+    } on OrtakException {
+      rethrow;
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'resetPasswordForEmail',
+        fallbackMessage:
+            'Şifre sıfırlama bağlantısı gönderilemedi. Lütfen tekrar deneyin.',
+      );
+    }
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    if (newPassword.length < 6) {
+      throw const OrtakException(
+        'Şifre en az 6 karakter olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    try {
+      final invoker = _updatePasswordInvoker;
+      if (invoker != null) {
+        await invoker(newPassword);
+        return;
+      }
+      await _requireClient.auth.updateUser(
+        UserAttributes(password: newPassword),
+      );
+    } on OrtakException {
+      rethrow;
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'updatePassword',
+        fallbackMessage: 'Şifre güncellenemedi. Lütfen tekrar deneyin.',
+      );
+    }
   }
 
   @override

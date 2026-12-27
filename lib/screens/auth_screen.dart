@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_strings.dart';
 import '../constants/privacy_texts.dart';
 import '../data/ortak_repository.dart';
 import '../theme/app_theme.dart';
@@ -96,6 +97,19 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _showResetPasswordSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => _ResetPasswordSheet(
+        initialEmail: _emailController.text.trim(),
+        repository: widget.repository,
+        isConfigMissing: widget.isConfigMissing,
+      ),
+    );
   }
 
   Future<void> _showKvkkDialog() async {
@@ -280,6 +294,19 @@ class _AuthScreenState extends State<AuthScreen> {
                               },
                             ),
                             const SizedBox(height: 12),
+                            if (!_isRegisterMode)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                  onPressed: _isLoading
+                                      ? null
+                                      : _showResetPasswordSheet,
+                                  child: const Text(AppStrings.forgotPassword),
+                                ),
+                              ),
                             if (_isRegisterMode) ...[
                               CheckboxListTile(
                                 contentPadding: EdgeInsets.zero,
@@ -340,6 +367,173 @@ class _AuthScreenState extends State<AuthScreen> {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ResetPasswordSheet extends StatefulWidget {
+  const _ResetPasswordSheet({
+    required this.initialEmail,
+    required this.repository,
+    required this.isConfigMissing,
+  });
+
+  final String initialEmail;
+  final OrtakRepository repository;
+  final bool isConfigMissing;
+
+  @override
+  State<_ResetPasswordSheet> createState() => _ResetPasswordSheetState();
+}
+
+class _ResetPasswordSheetState extends State<_ResetPasswordSheet> {
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _emailController;
+  bool _isSubmitting = false;
+  String? _errorMessage;
+  String? _successMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (widget.isConfigMissing) {
+      setState(() {
+        _errorMessage = 'Supabase yapılandırması eksik. --dart-define-from-file=dart_defines.json ile başlatın.';
+      });
+      return;
+    }
+    if (!_formKey.currentState!.validate() || _isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+      _successMessage = null;
+    });
+
+    try {
+      await widget.repository.resetPasswordForEmail(
+        _emailController.text.trim(),
+        redirectTo: OrtakRepository.passwordResetRedirectTo,
+      );
+      if (!mounted) return;
+      setState(() {
+        _successMessage = AppStrings.resetLinkSent;
+      });
+    } on OrtakException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          0,
+          AppSpacing.xl,
+          MediaQuery.of(context).viewInsets.bottom + AppSpacing.xxl,
+        ),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                AppStrings.resetPasswordTitle,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs + 2),
+              Text(
+                AppStrings.resetPasswordDescription,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              if (_errorMessage != null) ...[
+                Card(
+                  color: colorScheme.errorContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Text(
+                      _errorMessage!,
+                      style: TextStyle(color: colorScheme.onErrorContainer),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              if (_successMessage != null) ...[
+                Card(
+                  color: colorScheme.primaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Text(
+                      _successMessage!,
+                      style: TextStyle(color: colorScheme.onPrimaryContainer),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  labelText: 'E-posta',
+                  prefixIcon: Icon(Icons.email_outlined),
+                ),
+                validator: (value) {
+                  final text = value?.trim() ?? '';
+                  if (!_emailRegex.hasMatch(text)) {
+                    return AppStrings.invalidEmailError;
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _isSubmitting ? null : _submit,
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text(AppStrings.sendResetLink),
+              ),
+            ],
           ),
         ),
       ),

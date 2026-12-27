@@ -6,6 +6,21 @@ import '../models/user_profile.dart';
 
 enum OrtakErrorType { network, permission, validation, notFound, unexpected }
 
+enum OrtakAuthEvent {
+  signedIn,
+  signedOut,
+  passwordRecovery,
+  tokenRefreshed,
+  userUpdated,
+}
+
+class OrtakAuthStateChange {
+  const OrtakAuthStateChange({required this.event, this.userId});
+
+  final OrtakAuthEvent event;
+  final String? userId;
+}
+
 class OrtakException implements Exception {
   const OrtakException(this.message, {this.type = OrtakErrorType.unexpected});
 
@@ -17,10 +32,13 @@ class OrtakException implements Exception {
 }
 
 abstract class OrtakRepository {
+  static const String passwordResetRedirectTo = 'ortak://reset-callback';
+
   String? get currentUserId;
   bool get isSignedIn => currentUserId != null;
 
   Stream<String?> authStateChanges();
+  Stream<OrtakAuthStateChange> authEvents();
 
   Future<UserProfile> signIn({required String email, required String password});
 
@@ -29,6 +47,13 @@ abstract class OrtakRepository {
     required String email,
     required String password,
   });
+
+  Future<void> resetPasswordForEmail(
+    String email, {
+    String redirectTo = passwordResetRedirectTo,
+  });
+
+  Future<void> updatePassword(String newPassword);
 
   Future<void> signOut();
 
