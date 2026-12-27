@@ -86,6 +86,9 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.negative,
     required this.neutral,
     required this.pending,
+    required this.warningSurface,
+    required this.warningForeground,
+    required this.warningBorder,
     required this.surfaceCard,
     required this.subtleBorder,
     required this.mutedText,
@@ -102,6 +105,9 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color negative;
   final Color neutral;
   final Color pending;
+  final Color warningSurface;
+  final Color warningForeground;
+  final Color warningBorder;
   final Color surfaceCard;
   final Color subtleBorder;
   final Color mutedText;
@@ -118,6 +124,9 @@ class AppColors extends ThemeExtension<AppColors> {
     negative: Color(0xFFDC2626),
     neutral: Color(0xFF475569),
     pending: Color(0xFFB45309),
+    warningSurface: Color(0xFFFEF3C7),
+    warningForeground: Color(0xFF92400E),
+    warningBorder: Color(0xFFD97706),
     surfaceCard: Color(0xFFFFFFFF),
     subtleBorder: Color(0xFFE5E7EB),
     mutedText: Color(0xFF4B5563),
@@ -148,6 +157,9 @@ class AppColors extends ThemeExtension<AppColors> {
     negative: Color(0xFFF87171),
     neutral: Color(0xFF94A3B8),
     pending: Color(0xFFFB923C),
+    warningSurface: Color(0xFF3F2305),
+    warningForeground: Color(0xFFFDE68A),
+    warningBorder: Color(0xFF92400E),
     surfaceCard: Color(0xFF182026),
     subtleBorder: Color(0xFF26323B),
     mutedText: Color(0xFF9CA3AF),
@@ -179,6 +191,9 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? negative,
     Color? neutral,
     Color? pending,
+    Color? warningSurface,
+    Color? warningForeground,
+    Color? warningBorder,
     Color? surfaceCard,
     Color? subtleBorder,
     Color? mutedText,
@@ -195,6 +210,9 @@ class AppColors extends ThemeExtension<AppColors> {
       negative: negative ?? this.negative,
       neutral: neutral ?? this.neutral,
       pending: pending ?? this.pending,
+      warningSurface: warningSurface ?? this.warningSurface,
+      warningForeground: warningForeground ?? this.warningForeground,
+      warningBorder: warningBorder ?? this.warningBorder,
       surfaceCard: surfaceCard ?? this.surfaceCard,
       subtleBorder: subtleBorder ?? this.subtleBorder,
       mutedText: mutedText ?? this.mutedText,
@@ -216,6 +234,13 @@ class AppColors extends ThemeExtension<AppColors> {
       negative: Color.lerp(negative, other.negative, t) ?? negative,
       neutral: Color.lerp(neutral, other.neutral, t) ?? neutral,
       pending: Color.lerp(pending, other.pending, t) ?? pending,
+      warningSurface:
+          Color.lerp(warningSurface, other.warningSurface, t) ?? warningSurface,
+      warningForeground:
+          Color.lerp(warningForeground, other.warningForeground, t) ??
+          warningForeground,
+      warningBorder:
+          Color.lerp(warningBorder, other.warningBorder, t) ?? warningBorder,
       surfaceCard: Color.lerp(surfaceCard, other.surfaceCard, t) ?? surfaceCard,
       subtleBorder:
           Color.lerp(subtleBorder, other.subtleBorder, t) ?? subtleBorder,
