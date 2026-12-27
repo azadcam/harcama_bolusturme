@@ -57,7 +57,8 @@ supabase/
     ├── 010_f6_leave_transfer_archive.sql
     ├── 011_f1_claim_guest_member.sql
     ├── 012_f2_recurring_expenses.sql
-    └── 013_f18_record_guest_settlement.sql
+    ├── 013_f18_record_guest_settlement.sql
+    └── 014_f19_cancel_settlement.sql
 ```
 
 ## Kurulum (Supabase + Yerel Geliştirme)
@@ -77,6 +78,7 @@ supabase/
    11. `supabase/migrations/011_f1_claim_guest_member.sql`
    12. `supabase/migrations/012_f2_recurring_expenses.sql`
    13. `supabase/migrations/013_f18_record_guest_settlement.sql`
+   14. `supabase/migrations/014_f19_cancel_settlement.sql`
 3. Proje kökünde (git tarafından yok sayılan) `dart_defines.json` dosyası oluşturun:
    ```json
    {

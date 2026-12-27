@@ -199,6 +199,60 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
     }
   }
 
+  Future<void> _confirmCancelSettlement(
+    BuildContext context,
+    SharedExpense settlement,
+  ) async {
+    if (_processingIds.contains(settlement.id)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text(AppStrings.cancelSettlementConfirmTitle),
+        content: const Text(AppStrings.cancelSettlementConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text(AppStrings.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(AppStrings.cancelSettlement),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _processingIds.add(settlement.id));
+    try {
+      await widget.repository.cancelSettlement(
+        groupId: widget.data.group.id,
+        expenseId: settlement.id,
+      );
+      await widget.onChanged();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(AppStrings.settlementCancelled)),
+      );
+    } on OrtakException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _processingIds.remove(settlement.id));
+      }
+    }
+  }
+
   Future<void> _rejectRequest(
     BuildContext context,
     SettlementRequestInfo request,
@@ -256,6 +310,9 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
     final pendingRequests = data.settlementRequests
         .where((r) => r.isPending)
         .toList();
+    final completedSettlements =
+        data.expenses.where((e) => e.isSettlement && !e.isDeleted).toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
@@ -559,6 +616,96 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
               ),
             );
           }),
+        if (completedSettlements.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            '${AppStrings.completedSettlementsTitle} (${completedSettlements.length})',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ...completedSettlements.map((settlement) {
+            final targetSplit = data.splits
+                .where((s) => s.expenseId == settlement.id)
+                .firstOrNull;
+            final fromLabel = memberLabels[settlement.payerMemberId] ?? 'Üye';
+            final toLabel = targetSplit == null
+                ? 'Üye'
+                : (memberLabels[targetSplit.memberId] ?? 'Üye');
+            final canCancel = data.canCancelSettlement(settlement, uid);
+            final isBusy = _processingIds.contains(settlement.id);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm + 2),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md + 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '$fromLabel → $toLabel',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            formatCurrency(settlement.totalAmount),
+                            style: AppTypography.amountSmall(
+                              context,
+                              color: AppTheme.neutralFor(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        '${settlement.title} • ${formatDate(settlement.date)}',
+                        style: AppTypography.mutedCaption(context),
+                      ),
+                      if (canCancel) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Semantics(
+                            button: true,
+                            label: '$fromLabel ödeme kaydını iptal et',
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                foregroundColor: theme.colorScheme.error,
+                              ),
+                              onPressed: isBusy
+                                  ? null
+                                  : () => _confirmCancelSettlement(
+                                      context,
+                                      settlement,
+                                    ),
+                              icon: isBusy
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.undo_rounded, size: 18),
+                              label: const Text(AppStrings.cancelSettlement),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
       ],
     );
   }

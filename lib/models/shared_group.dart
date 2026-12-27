@@ -298,15 +298,34 @@ class SharedGroupDetailData {
       expense.isEdited || expenseHistory.any((h) => h.expenseId == expense.id);
 
   /// Bir harcamayı yalnızca oluşturan (`createdBy`), ödeyen üye veya grup
-  /// kurucusu düzenleyebilir / iptal edebilir.
+  /// kurucusu düzenleyebilir / iptal edebilir. Mahsuplaşma kayıtları
+  /// [canCancelSettlement] üzerinden yönetilir.
   bool canManageExpense(SharedExpense expense, String? userId) {
-    if (userId == null || expense.isDeleted) return false;
+    if (userId == null || expense.isDeleted || expense.isSettlement) {
+      return false;
+    }
     if (expense.createdBy == userId || group.createdBy == userId) {
       return true;
     }
     return members.any(
       (m) => m.id == expense.payerMemberId && m.userId == userId,
     );
+  }
+
+  /// Kaydedilen bir ödeme (mahsuplaşma) kaydını yalnızca ödemeyi kaydeden
+  /// (`createdBy`) veya ilgili alacaklı üyenin kullanıcısı iptal edebilir.
+  bool canCancelSettlement(SharedExpense expense, String? userId) {
+    if (userId == null || expense.isDeleted || !expense.isSettlement) {
+      return false;
+    }
+    if (expense.createdBy == userId) {
+      return true;
+    }
+    return splits
+        .where((s) => s.expenseId == expense.id)
+        .any(
+          (s) => members.any((m) => m.id == s.memberId && m.userId == userId),
+        );
   }
 
   /// Misafir borçlunun ödemesini yalnızca ilgili alacaklı üye (alacaklı da
