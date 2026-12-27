@@ -170,6 +170,14 @@ abstract final class AppStrings {
   static const String ibanLabel = 'IBAN';
   static const String savedIbanLabel = 'Kayıtlı IBAN';
   static const String ibanChangeHint = 'Değiştirmek için yeni IBAN girin';
+  static const String ibanStatusValid = 'Geçerli IBAN';
+  static const String ibanStatusInvalidCheckDigit = 'Hatalı kontrol hanesi';
+  static const String ibanStatusInvalidFormat =
+      'Geçersiz IBAN biçimi (TR + 24 rakam)';
+  static String ibanStatusIncomplete(int remaining) =>
+      'Eksik hane ($remaining hane daha girin)';
+  static String ibanSuggestedBank(String bankName) =>
+      'Önerilen banka: $bankName';
   static const String showIban = 'Göster';
   static const String hideIban = 'Gizle';
   static const String downloadMyData = 'Verilerimi indir';

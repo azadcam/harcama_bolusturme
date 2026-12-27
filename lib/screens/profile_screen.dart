@@ -55,6 +55,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isSaving = false;
   bool _isExporting = false;
   String? _errorMessage;
+  IbanValidationStatus _ibanStatus = IbanValidationStatus.empty;
+  int _ibanRemainingDigits = 0;
+  String? _suggestedBankName;
+  String? _lastSuggestedForIban;
 
   @override
   void initState() {
@@ -151,6 +155,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         _profile = updated;
         _isIbanVisible = false;
+        _ibanStatus = IbanValidationStatus.empty;
+        _ibanRemainingDigits = 0;
+        _suggestedBankName = null;
+        _lastSuggestedForIban = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profil bilgileri kaydedildi.')),
@@ -497,6 +505,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   );
                                 }
                               }
+                              final status = IbanHelper.inspectTurkishIban(
+                                normalized,
+                              );
+                              final remaining = (26 - normalized.length).clamp(
+                                0,
+                                26,
+                              );
+                              String? suggestedBank;
+                              if (status == IbanValidationStatus.valid) {
+                                suggestedBank = IbanHelper.suggestBankName(
+                                  normalized,
+                                );
+                                if (suggestedBank != null &&
+                                    normalized != _lastSuggestedForIban) {
+                                  _lastSuggestedForIban = normalized;
+                                  _bankController.text = suggestedBank;
+                                }
+                              } else {
+                                _lastSuggestedForIban = null;
+                              }
+                              setState(() {
+                                _ibanStatus = status;
+                                _ibanRemainingDigits = remaining;
+                                _suggestedBankName = suggestedBank;
+                              });
                             },
                             validator: (value) {
                               final raw = value?.trim() ?? '';
@@ -507,6 +540,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               return null;
                             },
                           ),
+                          if (_ibanStatus != IbanValidationStatus.empty) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            _IbanLiveFeedbackRow(
+                              status: _ibanStatus,
+                              remainingDigits: _ibanRemainingDigits,
+                              suggestedBankName: _suggestedBankName,
+                            ),
+                          ],
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _bankController,
@@ -599,6 +640,102 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ],
             ),
+    );
+  }
+}
+
+class _IbanLiveFeedbackRow extends StatelessWidget {
+  const _IbanLiveFeedbackRow({
+    required this.status,
+    required this.remainingDigits,
+    this.suggestedBankName,
+  });
+
+  final IbanValidationStatus status;
+  final int remainingDigits;
+  final String? suggestedBankName;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, icon, label) = switch (status) {
+      IbanValidationStatus.valid => (
+        AppTheme.positiveFor(context),
+        Icons.check_circle_outline_rounded,
+        AppStrings.ibanStatusValid,
+      ),
+      IbanValidationStatus.invalidCheckDigit => (
+        AppTheme.negativeFor(context),
+        Icons.error_outline_rounded,
+        AppStrings.ibanStatusInvalidCheckDigit,
+      ),
+      IbanValidationStatus.invalidFormat => (
+        AppTheme.negativeFor(context),
+        Icons.error_outline_rounded,
+        AppStrings.ibanStatusInvalidFormat,
+      ),
+      IbanValidationStatus.incomplete => (
+        AppTheme.pendingFor(context),
+        Icons.info_outline_rounded,
+        AppStrings.ibanStatusIncomplete(remainingDigits),
+      ),
+      IbanValidationStatus.empty => (
+        AppTheme.neutralFor(context),
+        Icons.info_outline_rounded,
+        '',
+      ),
+    };
+
+    final hasBankSuggestion =
+        status == IbanValidationStatus.valid &&
+        suggestedBankName != null &&
+        suggestedBankName!.isNotEmpty;
+
+    return Semantics(
+      liveRegion: true,
+      label: hasBankSuggestion
+          ? '$label. ${AppStrings.ibanSuggestedBank(suggestedBankName!)}'
+          : label,
+      child: Container(
+        key: const ValueKey('iban-live-feedback'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: AppRadii.buttonBorder,
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: AppSpacing.xs + 2),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: color, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            if (hasBankSuggestion)
+              Text(
+                '• ${AppStrings.ibanSuggestedBank(suggestedBankName!)}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -1,10 +1,92 @@
+enum IbanValidationStatus {
+  empty,
+  incomplete,
+  invalidFormat,
+  invalidCheckDigit,
+  valid,
+}
+
 abstract final class IbanHelper {
   static final RegExp _turkishIbanPattern = RegExp(r'^TR\d{24}$');
+  static final RegExp _turkishBankCodePattern = RegExp(r'^TR\d{7}');
+  static final RegExp _turkishPartialDigitsPattern = RegExp(r'^TR\d*$');
   static final BigInt _mod97Divisor = BigInt.from(97);
+
+  /// Türkiye Bankalar Birliği / TCMB 5 haneli banka kodlarından banka adı
+  /// eşleşmesi (TR + 2 kontrol hanesinden sonraki 5 rakam).
+  static const Map<String, String> turkishBankCodes = {
+    '00010': 'Ziraat Bankası',
+    '00012': 'Halkbank',
+    '00015': 'VakıfBank',
+    '00032': 'TEB',
+    '00046': 'Akbank',
+    '00059': 'Şekerbank',
+    '00062': 'Garanti BBVA',
+    '00064': 'İş Bankası',
+    '00067': 'Yapı Kredi',
+    '00099': 'ING',
+    '00103': 'Fibabanka',
+    '00111': 'QNB',
+    '00123': 'HSBC',
+    '00124': 'Alternatif Bank',
+    '00125': 'Burgan Bank',
+    '00134': 'DenizBank',
+    '00135': 'Anadolubank',
+    '00143': 'Aktif Bank',
+    '00146': 'Odea Bank',
+    '00157': 'Enpara / QNB',
+    '00203': 'Albaraka Türk',
+    '00205': 'Kuveyt Türk',
+    '00206': 'Türkiye Finans',
+    '00209': 'Ziraat Katılım',
+    '00210': 'Vakıf Katılım',
+    '00211': 'Emlak Katılım',
+  };
 
   /// Boşluk, tire ve küçük harfleri temizleyerek IBAN'ı normalize eder.
   static String normalize(String input) {
     return input.replaceAll(RegExp(r'[\s\-]+'), '').toUpperCase();
+  }
+
+  /// Geçerli prefix'e sahip Türk IBAN'ından 5 haneli banka kodunu çıkarır.
+  static String? extractBankCode(String iban) {
+    final normalized = normalize(iban);
+    if (!_turkishBankCodePattern.hasMatch(normalized)) {
+      return null;
+    }
+    return normalized.substring(4, 9);
+  }
+
+  /// Türk IBAN'ındaki 5 haneli banka koduna göre banka adı önerir.
+  /// Banka kodu tanınmıyorsa veya IBAN yeterince uzun değilse `null` döner.
+  static String? suggestBankName(String iban) {
+    final bankCode = extractBankCode(iban);
+    if (bankCode == null) return null;
+    return turkishBankCodes[bankCode];
+  }
+
+  /// Türk IBAN girişini canlı geri bildirim için sınıflandırır.
+  static IbanValidationStatus inspectTurkishIban(String input) {
+    final normalized = normalize(input);
+    if (normalized.isEmpty) {
+      return IbanValidationStatus.empty;
+    }
+    if (normalized.length == 1) {
+      return normalized == 'T'
+          ? IbanValidationStatus.incomplete
+          : IbanValidationStatus.invalidFormat;
+    }
+    if (!normalized.startsWith('TR') ||
+        !_turkishPartialDigitsPattern.hasMatch(normalized) ||
+        normalized.length > 26) {
+      return IbanValidationStatus.invalidFormat;
+    }
+    if (normalized.length < 26) {
+      return IbanValidationStatus.incomplete;
+    }
+    return isValidTurkishIban(normalized)
+        ? IbanValidationStatus.valid
+        : IbanValidationStatus.invalidCheckDigit;
   }
 
   /// Türk IBAN formatını (`TR` + 24 rakam) ve ISO 13616 mod-97 kontrol
