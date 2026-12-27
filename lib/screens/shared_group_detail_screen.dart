@@ -896,6 +896,20 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
         expenseId: expense.id,
       );
       await _loadData();
+      if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 5),
+            content: const Text(AppStrings.expenseDeletedMessage),
+            action: SnackBarAction(
+              label: AppStrings.undoAction,
+              onPressed: () => _restoreExpense(expense.id),
+            ),
+          ),
+        );
+      }
       return true;
     } on OrtakException catch (e) {
       if (mounted) {
@@ -907,6 +921,30 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
         );
       }
       return false;
+    }
+  }
+
+  Future<void> _restoreExpense(String expenseId) async {
+    try {
+      await widget.repository.restoreExpense(
+        groupId: widget.initialGroup.id,
+        expenseId: expenseId,
+      );
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(AppStrings.expenseRestoredMessage)),
+        );
+      }
+    } on OrtakException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
     }
   }
 

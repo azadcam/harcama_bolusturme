@@ -1040,6 +1040,23 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<void> restoreExpense({
+    required String groupId,
+    required String expenseId,
+  }) async {
+    try {
+      await _rpc('restore_expense', params: {'p_expense_id': expenseId});
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'restoreExpense',
+        fallbackMessage: 'Harcama geri alınırken bir hata oluştu.',
+      );
+    }
+  }
+
+  @override
   Future<String?> uploadPaymentReceiptImage({
     required String groupId,
     required String localFilePath,

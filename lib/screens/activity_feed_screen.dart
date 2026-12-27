@@ -325,6 +325,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
       'expense_added' => Icons.receipt_long_outlined,
       'expense_edited' => Icons.edit_outlined,
       'expense_deleted' => Icons.delete_outline_rounded,
+      'expense_restored' => Icons.restore_rounded,
       'member_joined' => Icons.person_add_alt_1_outlined,
       'settlement_requested' => Icons.hourglass_top_rounded,
       'settlement_approved' => Icons.check_circle_outline_rounded,
