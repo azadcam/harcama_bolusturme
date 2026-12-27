@@ -144,7 +144,9 @@ void main() {
       expect(find.text("IBAN'ı Kopyala"), findsOneWidget);
       expect(find.text('Tutarı Kopyala'), findsOneWidget);
 
-      await tester.tap(find.text('Ödemeyi Yaptım (Onaya Gönder)'));
+      final sendApprovalBtn = find.text('Ödemeyi Yaptım (Onaya Gönder)');
+      await tester.ensureVisible(sendApprovalBtn);
+      await tester.tap(sendApprovalBtn);
       await tester.pumpAndSettle();
       expect(find.text('Onay Bekliyor'), findsOneWidget);
 

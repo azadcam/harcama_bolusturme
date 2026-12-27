@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/activity_log.dart';
+import '../models/payment_method.dart';
 import '../models/shared_group.dart';
 import '../services/debt_simplifier.dart';
 import '../services/formatters.dart';
@@ -12,6 +13,7 @@ import '../services/pending_approvals_calculator.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
+import '../widgets/payment_details_section.dart';
 import '../widgets/status_badge.dart';
 
 class ActivityFeedScreen extends StatefulWidget {
@@ -44,10 +46,23 @@ class _PendingApprovalItem {
   final int remainingAfterKurus;
 }
 
+class _SettlementLogMeta {
+  const _SettlementLogMeta({
+    required this.paymentMethod,
+    this.paymentNote,
+    this.paymentReceiptPath,
+  });
+
+  final PaymentMethod paymentMethod;
+  final String? paymentNote;
+  final String? paymentReceiptPath;
+}
+
 class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
   static final DateFormat _timestampFormat = DateFormat('dd.MM.yyyy HH:mm');
 
   List<ActivityLog> _logs = const [];
+  Map<String, _SettlementLogMeta> _settlementMetaByLogId = const {};
   List<_PendingApprovalItem> _pendingApprovals = const [];
   List<PendingGuestClaimItem> _pendingGuestClaims = const [];
   final Set<String> _processingIds = {};
@@ -116,10 +131,12 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
             groups: groups,
             currentUserId: uid,
           );
+      final metaByLogId = _matchSettlementMeta(logs, groups);
 
       if (!mounted) return;
       setState(() {
         _logs = logs;
+        _settlementMetaByLogId = metaByLogId;
         _pendingApprovals = pending;
         _pendingGuestClaims = pendingClaims;
         _isLoading = false;
@@ -221,6 +238,67 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
         setState(() => _processingIds.remove(claimId));
       }
     }
+  }
+
+  Map<String, _SettlementLogMeta> _matchSettlementMeta(
+    List<ActivityLog> logs,
+    List<SharedGroupDetailData> groups,
+  ) {
+    final byGroup = {for (final g in groups) g.group.id: g};
+    final result = <String, _SettlementLogMeta>{};
+
+    for (final log in logs) {
+      if (log.amount == null) continue;
+      final group = byGroup[log.groupId];
+      if (group == null) continue;
+      final logKurus = DebtSimplifier.toKurus(log.amount!);
+
+      if (log.actionType == 'settlement_requested') {
+        final candidates =
+            group.settlementRequests
+                .where((r) => DebtSimplifier.toKurus(r.amount) == logKurus)
+                .toList()
+              ..sort(
+                (a, b) => a.createdAt
+                    .difference(log.createdAt)
+                    .abs()
+                    .compareTo(b.createdAt.difference(log.createdAt).abs()),
+              );
+        if (candidates.isNotEmpty) {
+          final match = candidates.first;
+          result[log.id] = _SettlementLogMeta(
+            paymentMethod: match.paymentMethod,
+            paymentNote: match.paymentNote,
+            paymentReceiptPath: match.paymentReceiptPath,
+          );
+        }
+      } else if (log.actionType == 'settlement_approved' ||
+          log.actionType == 'guest_settlement_recorded') {
+        final candidates =
+            group.expenses
+                .where(
+                  (e) =>
+                      e.isSettlement &&
+                      DebtSimplifier.toKurus(e.totalAmount) == logKurus,
+                )
+                .toList()
+              ..sort(
+                (a, b) => a.createdAt
+                    .difference(log.createdAt)
+                    .abs()
+                    .compareTo(b.createdAt.difference(log.createdAt).abs()),
+              );
+        if (candidates.isNotEmpty) {
+          final match = candidates.first;
+          result[log.id] = _SettlementLogMeta(
+            paymentMethod: match.paymentMethod,
+            paymentNote: match.paymentNote,
+            paymentReceiptPath: match.paymentReceiptPath,
+          );
+        }
+      }
+    }
+    return result;
   }
 
   IconData _iconFor(String actionType) {
@@ -341,6 +419,15 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                     ),
                                   ],
                                 ),
+                                const SizedBox(height: 6),
+                                PaymentDetailsSection(
+                                  paymentMethod: item.request.paymentMethod,
+                                  paymentNote: item.request.paymentNote,
+                                  paymentReceiptPath:
+                                      item.request.paymentReceiptPath,
+                                  repository: widget.repository,
+                                  compact: true,
+                                ),
                                 const SizedBox(height: 10),
                                 Wrap(
                                   alignment: WrapAlignment.end,
@@ -450,8 +537,9 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    ..._logs.map(
-                      (log) => Padding(
+                    ..._logs.map((log) {
+                      final meta = _settlementMetaByLogId[log.id];
+                      return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Card(
                           child: ListTile(
@@ -468,8 +556,21 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            subtitle: Text(
-                              _timestampFormat.format(log.createdAt),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_timestampFormat.format(log.createdAt)),
+                                if (meta != null) ...[
+                                  const SizedBox(height: AppSpacing.xs),
+                                  PaymentDetailsSection(
+                                    paymentMethod: meta.paymentMethod,
+                                    paymentNote: meta.paymentNote,
+                                    paymentReceiptPath: meta.paymentReceiptPath,
+                                    repository: widget.repository,
+                                    compact: true,
+                                  ),
+                                ],
+                              ],
                             ),
                             trailing: log.amount == null
                                 ? null
@@ -484,8 +585,8 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                                   ),
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                    }),
                   ],
                 ],
               ),

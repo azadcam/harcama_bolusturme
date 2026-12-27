@@ -6,6 +6,7 @@ import 'package:harcama_bolusturme/models/expense.dart';
 import 'package:harcama_bolusturme/models/expense_history.dart';
 import 'package:harcama_bolusturme/models/friendship.dart';
 import 'package:harcama_bolusturme/models/guest_claim_request.dart';
+import 'package:harcama_bolusturme/models/payment_method.dart';
 import 'package:harcama_bolusturme/models/recurring_expense.dart';
 import 'package:harcama_bolusturme/models/shared_group.dart';
 import 'package:harcama_bolusturme/models/user_profile.dart';
@@ -782,6 +783,24 @@ class FakeOrtakRepository implements OrtakRepository {
   Future<String?> resolveReceiptUrl(String? storedPathOrUrl) async =>
       storedPathOrUrl;
 
+  final List<String> uploadedPaymentReceiptPaths = [];
+
+  @override
+  Future<String?> uploadPaymentReceiptImage({
+    required String groupId,
+    required String localFilePath,
+  }) async {
+    final normalized = localFilePath.trim();
+    if (normalized.isEmpty) return null;
+    final objectPath = '$groupId/receipt_${++_counter}.jpg';
+    uploadedPaymentReceiptPaths.add(objectPath);
+    return objectPath;
+  }
+
+  @override
+  Future<String?> resolvePaymentReceiptUrl(String? storedPathOrUrl) async =>
+      storedPathOrUrl;
+
   @override
   Future<void> addExpenseWithSplits({
     required String groupId,
@@ -1162,6 +1181,9 @@ class FakeOrtakRepository implements OrtakRepository {
     required String fromMemberId,
     required String toMemberId,
     required double amount,
+    PaymentMethod paymentMethod = PaymentMethod.transfer,
+    String? paymentNote,
+    String? paymentReceiptPath,
   }) async {
     final uid = _currentUserId;
     if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
@@ -1254,6 +1276,12 @@ class FakeOrtakRepository implements OrtakRepository {
     }
 
     final isPartial = amountKurus < remainingLimitKurus;
+    final normalizedNote = paymentNote?.trim().isEmpty == true
+        ? null
+        : paymentNote?.trim();
+    final normalizedReceipt = paymentReceiptPath?.trim().isEmpty == true
+        ? null
+        : paymentReceiptPath?.trim();
     final me = profiles[uid];
     settlementRequests.insert(
       0,
@@ -1265,6 +1293,9 @@ class FakeOrtakRepository implements OrtakRepository {
         amount: DebtSimplifier.fromKurus(amountKurus),
         status: 'pending',
         createdAt: DateTime.now(),
+        paymentMethod: paymentMethod,
+        paymentNote: normalizedNote,
+        paymentReceiptPath: normalizedReceipt,
       ),
     );
     activityLogs.insert(
@@ -1356,6 +1387,9 @@ class FakeOrtakRepository implements OrtakRepository {
         isSettlement: true,
         createdBy: uid,
         createdAt: DateTime.now(),
+        paymentMethod: req.paymentMethod,
+        paymentNote: req.paymentNote,
+        paymentReceiptPath: req.paymentReceiptPath,
       ),
     );
     splits.add(
@@ -1375,6 +1409,9 @@ class FakeOrtakRepository implements OrtakRepository {
       status: 'approved',
       createdAt: req.createdAt,
       resolvedAt: DateTime.now(),
+      paymentMethod: req.paymentMethod,
+      paymentNote: req.paymentNote,
+      paymentReceiptPath: req.paymentReceiptPath,
     );
     final me = profiles[uid];
     activityLogs.insert(
@@ -1430,6 +1467,9 @@ class FakeOrtakRepository implements OrtakRepository {
       status: 'rejected',
       createdAt: req.createdAt,
       resolvedAt: DateTime.now(),
+      paymentMethod: req.paymentMethod,
+      paymentNote: req.paymentNote,
+      paymentReceiptPath: req.paymentReceiptPath,
     );
     final me = profiles[uid];
     activityLogs.insert(
@@ -1453,6 +1493,9 @@ class FakeOrtakRepository implements OrtakRepository {
     required String fromMemberId,
     required String toMemberId,
     required double amount,
+    PaymentMethod paymentMethod = PaymentMethod.transfer,
+    String? paymentNote,
+    String? paymentReceiptPath,
   }) async {
     final uid = _currentUserId;
     if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
@@ -1567,6 +1610,12 @@ class FakeOrtakRepository implements OrtakRepository {
     }
 
     final isPartial = amountKurus < openDebtKurus;
+    final normalizedNote = paymentNote?.trim().isEmpty == true
+        ? null
+        : paymentNote?.trim();
+    final normalizedReceipt = paymentReceiptPath?.trim().isEmpty == true
+        ? null
+        : paymentReceiptPath?.trim();
     final expenseId = _nextId('e');
     expenses.insert(
       0,
@@ -1582,6 +1631,9 @@ class FakeOrtakRepository implements OrtakRepository {
         isSettlement: true,
         createdBy: uid,
         createdAt: DateTime.now(),
+        paymentMethod: paymentMethod,
+        paymentNote: normalizedNote,
+        paymentReceiptPath: normalizedReceipt,
       ),
     );
     splits.add(

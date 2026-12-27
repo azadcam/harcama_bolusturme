@@ -1,5 +1,6 @@
 import 'expense_history.dart';
 import 'guest_claim_request.dart';
+import 'payment_method.dart';
 import 'recurring_expense.dart';
 import 'user_profile.dart';
 
@@ -147,6 +148,9 @@ class SharedExpense {
     this.deletedBy,
     this.recurringId,
     this.recurringPeriod,
+    this.paymentMethod = PaymentMethod.transfer,
+    this.paymentNote,
+    this.paymentReceiptPath,
   });
 
   final String id;
@@ -166,6 +170,9 @@ class SharedExpense {
   final String? deletedBy;
   final String? recurringId;
   final String? recurringPeriod;
+  final PaymentMethod paymentMethod;
+  final String? paymentNote;
+  final String? paymentReceiptPath;
 
   bool get isEdited => updatedAt != null;
   bool get isDeleted => deletedAt != null;
@@ -197,6 +204,14 @@ class SharedExpense {
       deletedBy: map['deleted_by'] as String?,
       recurringId: map['recurring_id'] as String?,
       recurringPeriod: map['recurring_period'] as String?,
+      paymentMethod: PaymentMethod.fromValue(map['payment_method'] as String?),
+      paymentNote: (map['payment_note'] as String?)?.trim().isEmpty == true
+          ? null
+          : (map['payment_note'] as String?)?.trim(),
+      paymentReceiptPath:
+          (map['payment_receipt_path'] as String?)?.trim().isEmpty == true
+          ? null
+          : (map['payment_receipt_path'] as String?)?.trim(),
     );
   }
 
@@ -213,6 +228,9 @@ class SharedExpense {
     DateTime? deletedAt,
     String? deletedBy,
     bool clearDeleted = false,
+    PaymentMethod? paymentMethod,
+    String? paymentNote,
+    String? paymentReceiptPath,
   }) {
     return SharedExpense(
       id: id,
@@ -234,6 +252,9 @@ class SharedExpense {
       deletedBy: clearDeleted ? null : (deletedBy ?? this.deletedBy),
       recurringId: recurringId,
       recurringPeriod: recurringPeriod,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentNote: paymentNote ?? this.paymentNote,
+      paymentReceiptPath: paymentReceiptPath ?? this.paymentReceiptPath,
     );
   }
 }
@@ -355,6 +376,9 @@ class SettlementRequestInfo {
     required this.status,
     required this.createdAt,
     this.resolvedAt,
+    this.paymentMethod = PaymentMethod.transfer,
+    this.paymentNote,
+    this.paymentReceiptPath,
   });
 
   final String id;
@@ -365,10 +389,15 @@ class SettlementRequestInfo {
   final String status;
   final DateTime createdAt;
   final DateTime? resolvedAt;
+  final PaymentMethod paymentMethod;
+  final String? paymentNote;
+  final String? paymentReceiptPath;
 
   bool get isPending => status == 'pending';
   bool get isApproved => status == 'approved';
   bool get isRejected => status == 'rejected';
+  bool get hasReceipt =>
+      paymentReceiptPath != null && paymentReceiptPath!.trim().isNotEmpty;
 }
 
 class GroupMemberDraft {

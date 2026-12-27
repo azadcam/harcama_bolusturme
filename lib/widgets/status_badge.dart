@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_strings.dart';
+import '../models/payment_method.dart';
 import '../theme/app_theme.dart';
 
 enum OrtakBadgeTone { positive, negative, neutral, pending }
@@ -100,6 +101,38 @@ class OrtakStatusBadge extends StatelessWidget {
     semanticLabel: semanticLabel ?? 'Durum: $label',
     compact: compact,
   );
+
+  factory OrtakStatusBadge.paymentMethod(
+    PaymentMethod method, {
+    Key? key,
+    bool compact = true,
+  }) {
+    final (icon, label, tone) = switch (method) {
+      PaymentMethod.cash => (
+        Icons.payments_outlined,
+        AppStrings.paymentMethodCash,
+        OrtakBadgeTone.positive,
+      ),
+      PaymentMethod.transfer => (
+        Icons.account_balance_outlined,
+        AppStrings.paymentMethodTransfer,
+        OrtakBadgeTone.neutral,
+      ),
+      PaymentMethod.other => (
+        Icons.receipt_outlined,
+        AppStrings.paymentMethodOther,
+        OrtakBadgeTone.pending,
+      ),
+    };
+    return OrtakStatusBadge(
+      key: key,
+      icon: icon,
+      label: label,
+      tone: tone,
+      semanticLabel: '${AppStrings.paymentMethodLabel}: $label',
+      compact: compact,
+    );
+  }
 
   final IconData icon;
   final String label;

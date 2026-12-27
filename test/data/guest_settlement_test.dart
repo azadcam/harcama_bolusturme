@@ -254,6 +254,9 @@ void main() {
         'p_from_member_id': 'mg',
         'p_to_member_id': 'm2',
         'p_amount': 45.5,
+        'p_payment_method': 'transfer',
+        'p_payment_note': null,
+        'p_payment_receipt_path': null,
       });
     });
 
