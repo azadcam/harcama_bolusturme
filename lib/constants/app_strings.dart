@@ -232,4 +232,26 @@ abstract final class AppStrings {
   static const String filterEmptySubtitle =
       'Arama veya filtre kriterlerini değiştirip tekrar deneyin.';
   static String activeFiltersCount(int count) => '$count aktif filtre';
+
+  // İlk kullanım (Onboarding) ve boş ana sayfa
+  static const String onboardingSkip = 'Atla';
+  static const String onboardingNext = 'İleri';
+  static const String onboardingStart = 'Başla';
+  static const String onboardingStep1Title =
+      'Grup oluştur ve arkadaşlarını ekle';
+  static const String onboardingStep1Subtitle =
+      'Ev, tatil veya etkinlik gruplarını saniyeler içinde aç; davet koduyla veya misafir olarak herkesi ekle.';
+  static const String onboardingStep2Title =
+      'Harcamaları saniyeler içinde bölüştür';
+  static const String onboardingStep2Subtitle =
+      'Eşit, özel tutar veya yüzdeyle paylaştır; kuruş hassasiyetiyle kalan farkı anında gör.';
+  static const String onboardingStep3Title =
+      'IBAN ve şeffaf hesaplaşmayla kolayca kapat';
+  static const String onboardingStep3Subtitle =
+      'En az transferle borçları sadeleştir, IBAN ve ödeme onayıyla güvenle kapat.';
+  static const String emptyActiveGroupsTitle = 'Henüz aktif grubun yok';
+  static const String emptyActiveGroupsSubtitle =
+      'Ev arkadaşların, tatil veya ortak masraflar için ilk grubunu oluştur ya da davet koduyla katıl.';
+  static const String createFirstGroup = 'İlk grubunu oluştur';
+  static const String joinByCode = 'Kodla katıl';
 }
