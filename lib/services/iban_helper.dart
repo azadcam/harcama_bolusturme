@@ -50,4 +50,20 @@ abstract final class IbanHelper {
     }
     return buffer.toString();
   }
+
+  /// IBAN'ı yalnızca ülke kodu ve son 4 hanesi görünür olacak şekilde
+  /// maskeler (örn. `TR** **** **** **** **** **13 26`).
+  static String mask(String input) {
+    final normalized = normalize(input);
+    if (normalized.isEmpty) return '';
+    if (normalized.length <= 6) {
+      final keepPrefix = normalized.length >= 2 ? 2 : 1;
+      return normalized.substring(0, keepPrefix) +
+          '*' * (normalized.length - keepPrefix);
+    }
+    final prefix = normalized.substring(0, 2);
+    final suffix = normalized.substring(normalized.length - 4);
+    final maskedMiddle = '*' * (normalized.length - 6);
+    return format('$prefix$maskedMiddle$suffix');
+  }
 }

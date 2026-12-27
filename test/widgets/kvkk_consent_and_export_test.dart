@@ -99,7 +99,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final listScrollable = find.byType(Scrollable).first;
-      final ibanField = find.widgetWithText(TextFormField, 'Aktif IBAN');
+      final ibanField = find.widgetWithText(TextFormField, 'IBAN');
       await tester.scrollUntilVisible(
         ibanField,
         200,
@@ -134,23 +134,25 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
 
-      // JSON dışa aktarım
+      // Güvenli dosya dışa aktarım (maskeli IBAN ve e-posta)
       await tester.scrollUntilVisible(
-        find.text('Verilerimi JSON Olarak Dışa Aktar'),
+        find.text('Verilerimi indir'),
         200,
         scrollable: listScrollable,
       );
-      await tester.ensureVisible(
-        find.text('Verilerimi JSON Olarak Dışa Aktar'),
-      );
-      await tester.tap(find.text('Verilerimi JSON Olarak Dışa Aktar'));
+      await tester.ensureVisible(find.text('Verilerimi indir'));
+      await tester.tap(find.text('Verilerimi indir'));
       await tester.pumpAndSettle();
 
       expect(exportedJson, isNotNull);
+      expect(exportedJson, isNot(contains('TR020006100519786457841399')));
+      expect(exportedJson, isNot(contains('ali@example.com')));
       final decoded = jsonDecode(exportedJson!) as Map<String, dynamic>;
       final profileJson = decoded['profile'] as Map<String, dynamic>;
       final groupsJson = decoded['groups'] as List<dynamic>;
       expect(profileJson['user_code'], 'ORT-1001');
+      expect(profileJson['iban'], 'TR** **** **** **** **** **13 99');
+      expect(profileJson['email'], 'a***@e***.com');
       expect(groupsJson, hasLength(1));
       expect(
         (groupsJson.first as Map<String, dynamic>)['name'],
