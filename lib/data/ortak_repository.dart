@@ -124,6 +124,10 @@ abstract class OrtakRepository {
     required String toMemberId,
     required double amount,
   });
+  Future<void> cancelSettlement({
+    required String groupId,
+    required String expenseId,
+  });
 
   // Misafir Üyeyi Gerçek Kullanıcıya Bağlama
   Future<void> requestGuestClaim({

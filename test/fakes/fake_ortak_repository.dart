@@ -1546,6 +1546,66 @@ class FakeOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<void> cancelSettlement({
+    required String groupId,
+    required String expenseId,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+
+    final index = expenses.indexWhere(
+      (e) => e.id == expenseId && e.groupId == groupId,
+    );
+    if (index < 0 || expenses[index].isDeleted) {
+      throw const OrtakException(
+        'Ödeme kaydı bulunamadı veya zaten iptal edilmiş.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+
+    final expense = expenses[index];
+    if (!expense.isSettlement) {
+      throw const OrtakException(
+        'Bu işlem yalnızca ödeme kayıtları için kullanılabilir.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    final isCreditorUser = splits
+        .where((s) => s.expenseId == expense.id)
+        .any(
+          (s) => members.any(
+            (m) => m.id == s.memberId && m.userId != null && m.userId == uid,
+          ),
+        );
+    if (expense.createdBy != uid && !isCreditorUser) {
+      throw const OrtakException(
+        'Bu ödeme kaydını yalnızca ödemeyi kaydeden alacaklı iptal edebilir.',
+        type: OrtakErrorType.permission,
+      );
+    }
+
+    expenses[index] = expense.copyWith(
+      deletedAt: DateTime.now(),
+      deletedBy: uid,
+    );
+    final actorName = profiles[uid]?.fullName ?? 'Üye';
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: actorName,
+        actionType: 'settlement_cancelled',
+        description: '$actorName "${expense.title}" ödeme kaydını iptal etti.',
+        amount: expense.totalAmount,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+  }
+
+  @override
   Future<void> requestGuestClaim({
     required String groupId,
     required String guestMemberId,

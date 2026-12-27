@@ -36,6 +36,14 @@ abstract final class AppStrings {
       'Kısmi misafir ödemesi kaydedildi ve bakiye güncellendi.';
   static const String paymentAmountPositiveError =
       'Ödeme tutarı 0,00 ₺ değerinden büyük olmalıdır.';
+  static const String completedSettlementsTitle = 'Tamamlanan Ödemeler';
+  static const String cancelSettlement = 'Ödemeyi iptal et';
+  static const String cancelSettlementConfirmTitle = 'Ödemeyi İptal Et';
+  static const String cancelSettlementConfirmBody =
+      'Bu ödeme kaydını iptal etmek istiyor musunuz? Bakiyeler ödeme öncesindeki hâline döner.';
+  static const String settlementCancelled =
+      'Ödeme kaydı iptal edildi ve bakiyeler güncellendi.';
+  static const String cancel = 'Vazgeç';
   static const String remind = 'Hatırlat';
   static const String approve = 'Onayla';
   static const String reject = 'Reddet';

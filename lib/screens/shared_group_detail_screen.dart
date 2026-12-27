@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
 import '../models/guest_claim_request.dart';
 import '../models/shared_group.dart';
@@ -164,6 +165,10 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
     final historyTimestamp = DateFormat('dd.MM.yyyy HH:mm');
     final payerName = memberLabels[expense.payerMemberId] ?? 'Üye';
     final canManage = data.canManageExpense(
+      expense,
+      widget.repository.currentUserId,
+    );
+    final canCancelSettlement = data.canCancelSettlement(
       expense,
       widget.repository.currentUserId,
     );
@@ -338,11 +343,79 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
                   ),
                 ),
               ],
+              if (canCancelSettlement) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      foregroundColor: Theme.of(sheetContext).colorScheme.error,
+                    ),
+                    onPressed: () async {
+                      final cancelled = await _cancelSettlement(expense);
+                      if (cancelled && sheetContext.mounted) {
+                        Navigator.of(sheetContext).pop();
+                      }
+                    },
+                    icon: const Icon(Icons.undo_rounded),
+                    label: const Text(AppStrings.cancelSettlement),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<bool> _cancelSettlement(SharedExpense settlement) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text(AppStrings.cancelSettlementConfirmTitle),
+        content: const Text(AppStrings.cancelSettlementConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text(AppStrings.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(AppStrings.cancelSettlement),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return false;
+    try {
+      await widget.repository.cancelSettlement(
+        groupId: widget.initialGroup.id,
+        expenseId: settlement.id,
+      );
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(AppStrings.settlementCancelled)),
+        );
+      }
+      return true;
+    } on OrtakException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+      return false;
+    }
   }
 
   Future<bool> _deleteExpense(SharedExpense expense) async {
@@ -873,6 +946,10 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
           expense,
           widget.repository.currentUserId,
         );
+        final canCancelSettlement = data.canCancelSettlement(
+          expense,
+          widget.repository.currentUserId,
+        );
         final colorScheme = Theme.of(context).colorScheme;
         final card = Card(
           child: ListTile(
@@ -919,12 +996,14 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
           ),
         );
 
-        if (!canManage) return card;
+        if (!canManage && !canCancelSettlement) return card;
 
         return Dismissible(
           key: ValueKey('shared-expense-${expense.id}'),
           direction: DismissDirection.endToStart,
-          confirmDismiss: (_) => _deleteExpense(expense),
+          confirmDismiss: (_) => expense.isSettlement
+              ? _cancelSettlement(expense)
+              : _deleteExpense(expense),
           background: Container(
             alignment: Alignment.centerRight,
             padding: const EdgeInsets.only(right: 20),

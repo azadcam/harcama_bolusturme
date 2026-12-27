@@ -1040,6 +1040,26 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<void> cancelSettlement({
+    required String groupId,
+    required String expenseId,
+  }) async {
+    try {
+      await _rpc(
+        'cancel_recorded_settlement',
+        params: {'p_expense_id': expenseId},
+      );
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'cancelSettlement',
+        fallbackMessage: 'Ödeme kaydı iptal edilemedi.',
+      );
+    }
+  }
+
+  @override
   Future<void> requestGuestClaim({
     required String groupId,
     required String guestMemberId,
