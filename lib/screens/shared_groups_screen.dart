@@ -246,17 +246,42 @@ class _SharedGroupsScreenState extends State<SharedGroupsScreen> {
                           : Icons.groups_outlined,
                       title: _showArchived
                           ? 'Arşivlenmiş grup yok'
-                          : 'Henüz aktif grubunuz yok',
+                          : AppStrings.emptyActiveGroupsTitle,
                       subtitle: _showArchived
                           ? 'Arşivlediğiniz gruplar burada görünür.'
-                          : 'Yeni bir grup oluşturun veya 6 haneli davet kodu '
-                                'ile mevcut bir gruba katılın.',
+                          : AppStrings.emptyActiveGroupsSubtitle,
                       action: _showArchived
                           ? null
-                          : FilledButton.icon(
-                              onPressed: _showCreateGroupSheet,
-                              icon: const Icon(Icons.add),
-                              label: const Text('Yeni Grup Oluştur'),
+                          : Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.sm,
+                              children: [
+                                FilledButton.icon(
+                                  key: const ValueKey(
+                                    'empty-create-first-group',
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                  onPressed: _showCreateGroupSheet,
+                                  icon: const Icon(Icons.add_rounded),
+                                  label: const Text(
+                                    AppStrings.createFirstGroup,
+                                  ),
+                                ),
+                                OutlinedButton.icon(
+                                  key: const ValueKey('empty-join-by-code'),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                  onPressed: _showJoinByCodeDialog,
+                                  icon: const Icon(
+                                    Icons.qr_code_scanner_rounded,
+                                  ),
+                                  label: const Text(AppStrings.joinByCode),
+                                ),
+                              ],
                             ),
                     )
                   else

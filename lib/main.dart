@@ -8,7 +8,9 @@ import 'data/ortak_repository.dart';
 import 'data/supabase_ortak_repository.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/reset_password_screen.dart';
+import 'services/onboarding_controller.dart';
 import 'services/supabase_config.dart';
 import 'services/theme_controller.dart';
 import 'theme/app_theme.dart';
@@ -59,6 +61,8 @@ Future<void> main() async {
     await initializeDateFormatting('tr_TR');
     final themeController = ThemeController();
     await themeController.load();
+    final onboardingController = OnboardingController();
+    await onboardingController.load();
 
     OrtakRepository? repository;
     if (SupabaseConfig.isConfigured) {
@@ -73,6 +77,7 @@ Future<void> main() async {
       HarcamaBolusturmeApp(
         repository: repository,
         themeController: themeController,
+        onboardingController: onboardingController,
       ),
     );
   } catch (error, stackTrace) {
@@ -85,10 +90,12 @@ class HarcamaBolusturmeApp extends StatefulWidget {
     super.key,
     this.repository,
     this.themeController,
+    this.onboardingController,
   });
 
   final OrtakRepository? repository;
   final ThemeController? themeController;
+  final OnboardingController? onboardingController;
 
   @override
   State<HarcamaBolusturmeApp> createState() => _HarcamaBolusturmeAppState();
@@ -96,6 +103,7 @@ class HarcamaBolusturmeApp extends StatefulWidget {
 
 class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
   late final ThemeController _themeController;
+  late final OnboardingController _onboardingController;
   late bool _isSignedIn;
   bool _isPasswordRecovery = false;
   StreamSubscription<OrtakAuthStateChange>? _authEventSub;
@@ -104,6 +112,9 @@ class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
   void initState() {
     super.initState();
     _themeController = widget.themeController ?? ThemeController();
+    _onboardingController =
+        widget.onboardingController ??
+        OnboardingController(initialCompleted: true);
     _isSignedIn = widget.repository?.isSignedIn ?? false;
     _subscribeAuthEvents(widget.repository);
   }
@@ -161,7 +172,7 @@ class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
     final repo = widget.repository;
 
     return AnimatedBuilder(
-      animation: _themeController,
+      animation: Listenable.merge([_themeController, _onboardingController]),
       builder: (context, _) {
         return MaterialApp(
           title: 'Ortak',
@@ -171,6 +182,12 @@ class _HarcamaBolusturmeAppState extends State<HarcamaBolusturmeApp> {
           darkTheme: AppTheme.dark(),
           home: repo == null
               ? const _MissingConfigScreen()
+              : _onboardingController.shouldShowOnboarding
+              ? OnboardingScreen(
+                  onCompleted: () {
+                    _onboardingController.complete();
+                  },
+                )
               : _isPasswordRecovery
               ? ResetPasswordScreen(
                   repository: repo,
