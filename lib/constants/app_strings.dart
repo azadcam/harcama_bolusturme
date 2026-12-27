@@ -94,4 +94,28 @@ abstract final class AppStrings {
   static const String passwordUpdatedMessage =
       'Şifreniz güncellendi. Yeni şifrenizle devam edebilirsiniz.';
   static const String invalidEmailError = 'Geçerli bir e-posta adresi girin.';
+
+  // Kişi ekstresi ("Neden bu tutar?")
+  static const String whyThisAmount = 'Neden bu tutar?';
+  static const String memberStatementTitle = 'Kişi Ekstresi';
+  static const String statementPaidExpenses = 'Ödediği harcamalar';
+  static const String statementOwnShares = 'Harcama payları';
+  static const String statementSentPayments = 'Yaptığı ödemeler';
+  static const String statementReceivedPayments = 'Aldığı ödemeler';
+  static const String statementHowCalculatedTitle = 'Bu tutar nasıl oluştu?';
+  static const String statementChainTitle = 'Sadeleştirilmiş Borç Zinciri';
+  static const String statementChainExplanation =
+      'Her üyenin net bakiyesi (ödediği harcamalar + yaptığı ödemeler − kendi payları − aldığı ödemeler) üzerinden hesaplanır. Önerilen transferler en az ödeme sayısıyla tüm net bakiyeleri sıfıra indirir.';
+  static const String statementBreakdownTitle = 'Kalem Kalem Döküm';
+  static const String statementRunningBalance = 'Kümülatif bakiye';
+  static const String statementEmpty =
+      'Bu üye için aktif harcama veya ödeme kaydı yok.';
+  static const String statementEntryPaid = 'Harcama ödedi';
+  static const String statementEntryShare = 'Harcama payı';
+  static const String statementEntrySentPayment = 'Ödeme yaptı';
+  static const String statementEntryReceivedPayment = 'Ödeme aldı';
+  static const String statementGroupBalancesTitle = 'Grup Net Bakiyeleri';
+  static const String statementTransfersTitle = 'Önerilen Transfer Zinciri';
+  static const String statementNoTransfers =
+      'Tüm hesaplar dengede; transfer gerekmiyor.';
 }
