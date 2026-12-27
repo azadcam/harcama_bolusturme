@@ -308,6 +308,22 @@ class SharedGroupDetailData {
       (m) => m.id == expense.payerMemberId && m.userId == userId,
     );
   }
+
+  /// Misafir borçlunun ödemesini yalnızca ilgili alacaklı üye (alacaklı da
+  /// misafirse grup kurucusu) kaydedebilir.
+  bool canRecordGuestSettlement({
+    required SharedGroupMember fromMember,
+    required SharedGroupMember toMember,
+    required String? userId,
+  }) {
+    if (userId == null) return false;
+    if (!fromMember.isActive || !toMember.isActive) return false;
+    if (!fromMember.isGuest || fromMember.userId != null) return false;
+    if (toMember.userId != null) {
+      return toMember.userId == userId;
+    }
+    return group.createdBy == userId;
+  }
 }
 
 class SettlementRequestInfo {

@@ -1382,6 +1382,170 @@ class FakeOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<String> recordGuestSettlement({
+    required String groupId,
+    required String fromMemberId,
+    required String toMemberId,
+    required double amount,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) throw const OrtakException('Oturum açmanız gerekiyor.');
+    if (fromMemberId == toMemberId) {
+      throw const OrtakException(
+        'Aynı üye için ödeme kaydı oluşturulamaz.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    final group = groups.where((g) => g.id == groupId).firstOrNull;
+    if (group == null) {
+      throw const OrtakException(
+        'Grup bulunamadı.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+    final fromMember = members
+        .where((m) => m.groupId == groupId && m.id == fromMemberId)
+        .firstOrNull;
+    final toMember = members
+        .where((m) => m.groupId == groupId && m.id == toMemberId)
+        .firstOrNull;
+    if (fromMember == null || toMember == null) {
+      throw const OrtakException(
+        'Üye bu grupta bulunamadı.',
+        type: OrtakErrorType.notFound,
+      );
+    }
+    if (fromMember.hasLeft || toMember.hasLeft) {
+      throw const OrtakException(
+        'Ayrılmış üye için ödeme kaydedilemez.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (!fromMember.isGuest || fromMember.userId != null) {
+      throw const OrtakException(
+        'Bu işlem yalnızca misafir borçlular için kullanılabilir.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (toMember.userId != null) {
+      if (toMember.userId != uid) {
+        throw const OrtakException(
+          'Misafir ödemesini yalnızca ilgili alacaklı üye kaydedebilir.',
+          type: OrtakErrorType.permission,
+        );
+      }
+    } else if (group.createdBy != uid) {
+      throw const OrtakException(
+        'Misafir alacaklı adına ödemeyi yalnızca grup kurucusu kaydedebilir.',
+        type: OrtakErrorType.permission,
+      );
+    }
+
+    final amountKurus = DebtSimplifier.toKurus(amount);
+    if (amountKurus <= 0) {
+      throw const OrtakException(
+        'Ödeme tutarı sıfırdan büyük olmalıdır.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    final groupMembers = members.where((m) => m.groupId == groupId).toList();
+    final groupExpenses = expenses
+        .where((e) => e.groupId == groupId && !e.isDeleted)
+        .toList();
+    final expenseIds = groupExpenses.map((e) => e.id).toSet();
+    final groupSplits = splits
+        .where((s) => expenseIds.contains(s.expenseId))
+        .toList();
+    final summary = DebtSimplifier.simplify(
+      members: groupMembers,
+      expenses: groupExpenses,
+      splits: groupSplits,
+    );
+
+    final debtorBal = summary.netBalancesKurusByMemberId[fromMemberId] ?? 0;
+    final creditorBal = summary.netBalancesKurusByMemberId[toMemberId] ?? 0;
+    final debtorDebt = debtorBal < 0 ? -debtorBal : 0;
+    final creditorCredit = creditorBal > 0 ? creditorBal : 0;
+    final pendingFrom = settlementRequests
+        .where(
+          (r) =>
+              r.groupId == groupId &&
+              r.isPending &&
+              r.fromMemberId == fromMemberId,
+        )
+        .fold<int>(0, (sum, r) => sum + DebtSimplifier.toKurus(r.amount));
+    final pendingTo = settlementRequests
+        .where(
+          (r) =>
+              r.groupId == groupId && r.isPending && r.toMemberId == toMemberId,
+        )
+        .fold<int>(0, (sum, r) => sum + DebtSimplifier.toKurus(r.amount));
+    final openDebtKurus = [
+      debtorDebt - pendingFrom,
+      creditorCredit - pendingTo,
+    ].reduce((a, b) => a < b ? a : b);
+
+    if (openDebtKurus <= 0) {
+      throw const OrtakException(
+        'Aktif bir açık borç bulunmuyor.',
+        type: OrtakErrorType.validation,
+      );
+    }
+    if (amountKurus > openDebtKurus) {
+      throw OrtakException(
+        'Ödeme tutarı kalan borç tutarından '
+        '(${DebtSimplifier.fromKurus(openDebtKurus).toStringAsFixed(2)} TL) büyük olamaz.',
+        type: OrtakErrorType.validation,
+      );
+    }
+
+    final isPartial = amountKurus < openDebtKurus;
+    final expenseId = _nextId('e');
+    expenses.insert(
+      0,
+      SharedExpense(
+        id: expenseId,
+        groupId: groupId,
+        payerMemberId: fromMemberId,
+        title: isPartial ? 'Kısmi Misafir Ödemesi' : 'Misafir Ödemesi',
+        totalAmount: DebtSimplifier.fromKurus(amountKurus),
+        category: ExpenseCategories.settlement,
+        splitType: SplitType.custom,
+        date: DateTime.now(),
+        isSettlement: true,
+        createdBy: uid,
+        createdAt: DateTime.now(),
+      ),
+    );
+    splits.add(
+      SharedExpenseSplit(
+        id: _nextId('s'),
+        expenseId: expenseId,
+        memberId: toMemberId,
+        shareAmount: DebtSimplifier.fromKurus(amountKurus),
+      ),
+    );
+    final actorName = profiles[uid]?.fullName ?? 'Üye';
+    activityLogs.insert(
+      0,
+      ActivityLog(
+        id: _nextId('a'),
+        groupId: groupId,
+        actorName: actorName,
+        actionType: 'guest_settlement_recorded',
+        description: isPartial
+            ? '$actorName, ${fromMember.displayName} için kısmi misafir ödemesi kaydetti.'
+            : '$actorName, ${fromMember.displayName} için misafir ödemesi kaydetti.',
+        amount: DebtSimplifier.fromKurus(amountKurus),
+        createdAt: DateTime.now(),
+      ),
+    );
+    _notifyGroup(groupId);
+    return expenseId;
+  }
+
+  @override
   Future<void> requestGuestClaim({
     required String groupId,
     required String guestMemberId,
