@@ -61,6 +61,25 @@ abstract final class AppStrings {
   static const String copyAmount = 'Tutarı Kopyala';
   static const String copied = 'Kopyalandı';
 
+  // Ödeme yöntemi, not ve dekont
+  static const String paymentMethodLabel = 'Ödeme yöntemi';
+  static const String paymentMethodCash = 'Nakit';
+  static const String paymentMethodTransfer = 'Havale/EFT';
+  static const String paymentMethodOther = 'Diğer';
+  static const String paymentNoteLabel = 'Not (opsiyonel)';
+  static const String paymentNoteHint =
+      'Örn. Banka açıklaması veya elden teslim';
+  static const String addPaymentReceipt = 'Dekont ekle';
+  static const String changePaymentReceipt = 'Dekontu değiştir';
+  static const String removePaymentReceipt = 'Dekontu kaldır';
+  static const String paymentReceiptSelected = 'Dekont seçildi';
+  static const String viewPaymentReceipt = 'Dekontu gör';
+  static const String paymentReceiptTitle = 'Ödeme Dekontu';
+  static const String paymentReceiptUnavailable =
+      'Dekont görüntüsü şu anda açılamadı.';
+  static const String pickFromCamera = 'Kamera ile Çek';
+  static const String pickFromGallery = 'Galeriden Seç';
+
   // Uyarılar ve bilgilendirmeler
   static const String ibanNameMatchWarning =
       'Transfer öncesi alıcı adının banka ekranıyla eşleştiğini kontrol edin.';

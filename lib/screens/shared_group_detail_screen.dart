@@ -16,6 +16,7 @@ import '../services/member_display_helper.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fintech_widgets.dart';
 import '../widgets/ortak_error_view.dart';
+import '../widgets/payment_details_section.dart';
 import '../widgets/receipt_image_viewer.dart';
 import '../widgets/shared_settlement_view.dart';
 import '../widgets/status_badge.dart';
@@ -212,6 +213,15 @@ class _SharedGroupDetailScreenState extends State<SharedGroupDetailScreen> {
               Text('Kategori: ${expense.category}'),
               Text('Ödeyen: $payerName'),
               Text('Tarih: ${formatDate(expense.date)}'),
+              if (expense.isSettlement) ...[
+                const SizedBox(height: AppSpacing.sm),
+                PaymentDetailsSection(
+                  paymentMethod: expense.paymentMethod,
+                  paymentNote: expense.paymentNote,
+                  paymentReceiptPath: expense.paymentReceiptPath,
+                  repository: widget.repository,
+                ),
+              ],
               if (expenseSplits.isNotEmpty) ...[
                 const Divider(height: 20),
                 ...expenseSplits.map(

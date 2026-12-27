@@ -1,8 +1,10 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../constants/app_strings.dart';
 import '../data/ortak_repository.dart';
+import '../models/payment_method.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
 import '../screens/member_statement_screen.dart';
@@ -13,7 +15,24 @@ import '../services/member_display_helper.dart';
 import '../theme/app_theme.dart';
 import 'fintech_widgets.dart';
 import 'iban_payment_card.dart';
+import 'payment_details_section.dart';
 import 'status_badge.dart';
+
+typedef PaymentReceiptPicker = Future<String?> Function();
+
+class _PaymentDetailsInput {
+  const _PaymentDetailsInput({
+    required this.amount,
+    required this.paymentMethod,
+    this.paymentNote,
+    this.localReceiptPath,
+  });
+
+  final double amount;
+  final PaymentMethod paymentMethod;
+  final String? paymentNote;
+  final String? localReceiptPath;
+}
 
 class SharedSettlementView extends StatefulWidget {
   const SharedSettlementView({
@@ -21,11 +40,13 @@ class SharedSettlementView extends StatefulWidget {
     required this.data,
     required this.repository,
     required this.onChanged,
+    this.onPickReceipt,
   });
 
   final SharedGroupDetailData data;
   final OrtakRepository repository;
   final Future<void> Function() onChanged;
+  final PaymentReceiptPicker? onPickReceipt;
 
   @override
   State<SharedSettlementView> createState() => _SharedSettlementViewState();
@@ -33,6 +54,41 @@ class SharedSettlementView extends StatefulWidget {
 
 class _SharedSettlementViewState extends State<SharedSettlementView> {
   final Set<String> _processingIds = {};
+
+  Future<String?> _pickReceiptImage(BuildContext context) async {
+    final customPicker = widget.onPickReceipt;
+    if (customPicker != null) {
+      return customPicker();
+    }
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text(AppStrings.pickFromCamera),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text(AppStrings.pickFromGallery),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return null;
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      imageQuality: 80,
+      maxWidth: 1600,
+    );
+    return picked?.path;
+  }
 
   Future<void> _openPaySheet(
     BuildContext context,
@@ -49,13 +105,26 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
       builder: (sheetContext) => _IbanPaymentSheet(
         transfer: transfer,
         creditorProfile: creditorProfile,
-        onMarkPaid: (amount) async {
+        onPickReceipt: () => _pickReceiptImage(sheetContext),
+        onMarkPaid: (input) async {
           try {
+            String? uploadedReceiptPath;
+            if (input.localReceiptPath != null &&
+                input.localReceiptPath!.trim().isNotEmpty) {
+              uploadedReceiptPath = await widget.repository
+                  .uploadPaymentReceiptImage(
+                    groupId: widget.data.group.id,
+                    localFilePath: input.localReceiptPath!,
+                  );
+            }
             await widget.repository.createSettlementRequest(
               groupId: widget.data.group.id,
               fromMemberId: transfer.fromMember.id,
               toMemberId: transfer.toMember.id,
-              amount: amount,
+              amount: input.amount,
+              paymentMethod: input.paymentMethod,
+              paymentNote: input.paymentNote,
+              paymentReceiptPath: uploadedReceiptPath,
             );
             if (sheetContext.mounted) {
               Navigator.of(sheetContext).pop();
@@ -63,7 +132,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
             await widget.onChanged();
             if (context.mounted) {
               final isPartial =
-                  DebtSimplifier.toKurus(amount) <
+                  DebtSimplifier.toKurus(input.amount) <
                   DebtSimplifier.toKurus(transfer.amount);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -108,13 +177,26 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
         transfer: transfer,
         fromLabel: fromLabel,
         toLabel: toLabel,
-        onRecord: (amount) async {
+        onPickReceipt: () => _pickReceiptImage(sheetContext),
+        onRecord: (input) async {
           try {
+            String? uploadedReceiptPath;
+            if (input.localReceiptPath != null &&
+                input.localReceiptPath!.trim().isNotEmpty) {
+              uploadedReceiptPath = await widget.repository
+                  .uploadPaymentReceiptImage(
+                    groupId: widget.data.group.id,
+                    localFilePath: input.localReceiptPath!,
+                  );
+            }
             await widget.repository.recordGuestSettlement(
               groupId: widget.data.group.id,
               fromMemberId: transfer.fromMember.id,
               toMemberId: transfer.toMember.id,
-              amount: amount,
+              amount: input.amount,
+              paymentMethod: input.paymentMethod,
+              paymentNote: input.paymentNote,
+              paymentReceiptPath: uploadedReceiptPath,
             );
             if (sheetContext.mounted) {
               Navigator.of(sheetContext).pop();
@@ -122,7 +204,7 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
             await widget.onChanged();
             if (context.mounted) {
               final isPartial =
-                  DebtSimplifier.toKurus(amount) <
+                  DebtSimplifier.toKurus(input.amount) <
                   DebtSimplifier.toKurus(transfer.amount);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -398,6 +480,14 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                           ],
                         ),
                       ],
+                      const SizedBox(height: 6),
+                      PaymentDetailsSection(
+                        paymentMethod: req.paymentMethod,
+                        paymentNote: req.paymentNote,
+                        paymentReceiptPath: req.paymentReceiptPath,
+                        repository: widget.repository,
+                        compact: true,
+                      ),
                       const SizedBox(height: 8),
                       if (amCreditor)
                         Wrap(
@@ -723,6 +813,14 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
                         '${settlement.title} • ${formatDate(settlement.date)}',
                         style: AppTypography.mutedCaption(context),
                       ),
+                      const SizedBox(height: AppSpacing.xs),
+                      PaymentDetailsSection(
+                        paymentMethod: settlement.paymentMethod,
+                        paymentNote: settlement.paymentNote,
+                        paymentReceiptPath: settlement.paymentReceiptPath,
+                        repository: widget.repository,
+                        compact: true,
+                      ),
                       if (canCancel) ...[
                         const SizedBox(height: AppSpacing.sm),
                         Align(
@@ -767,18 +865,127 @@ class _SharedSettlementViewState extends State<SharedSettlementView> {
   }
 }
 
+class _PaymentMethodAndReceiptFields extends StatelessWidget {
+  const _PaymentMethodAndReceiptFields({
+    required this.selectedMethod,
+    required this.onMethodChanged,
+    required this.noteController,
+    required this.receiptPath,
+    required this.onPickReceipt,
+    required this.onClearReceipt,
+  });
+
+  final PaymentMethod selectedMethod;
+  final ValueChanged<PaymentMethod> onMethodChanged;
+  final TextEditingController noteController;
+  final String? receiptPath;
+  final VoidCallback onPickReceipt;
+  final VoidCallback onClearReceipt;
+
+  IconData _iconFor(PaymentMethod method) {
+    return switch (method) {
+      PaymentMethod.cash => Icons.payments_outlined,
+      PaymentMethod.transfer => Icons.account_balance_outlined,
+      PaymentMethod.other => Icons.receipt_outlined,
+    };
+  }
+
+  String _labelFor(PaymentMethod method) {
+    return switch (method) {
+      PaymentMethod.cash => AppStrings.paymentMethodCash,
+      PaymentMethod.transfer => AppStrings.paymentMethodTransfer,
+      PaymentMethod.other => AppStrings.paymentMethodOther,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasReceipt = receiptPath != null && receiptPath!.trim().isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          AppStrings.paymentMethodLabel,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: PaymentMethod.values.map((method) {
+            final selected = method == selectedMethod;
+            return ChoiceChip(
+              avatar: Icon(_iconFor(method), size: 18),
+              label: Text(_labelFor(method)),
+              selected: selected,
+              onSelected: (_) => onMethodChanged(method),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: noteController,
+          maxLength: 240,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: AppStrings.paymentNoteLabel,
+            hintText: AppStrings.paymentNoteHint,
+            prefixIcon: Icon(Icons.note_outlined),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: onPickReceipt,
+              icon: Icon(
+                hasReceipt
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.add_photo_alternate_outlined,
+                size: 18,
+              ),
+              label: Text(
+                hasReceipt
+                    ? AppStrings.changePaymentReceipt
+                    : AppStrings.addPaymentReceipt,
+              ),
+            ),
+            if (hasReceipt)
+              InputChip(
+                avatar: const Icon(Icons.receipt_long_outlined, size: 16),
+                label: const Text(AppStrings.paymentReceiptSelected),
+                onDeleted: onClearReceipt,
+                deleteButtonTooltipMessage: AppStrings.removePaymentReceipt,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _GuestSettlementSheet extends StatefulWidget {
   const _GuestSettlementSheet({
     required this.transfer,
     required this.fromLabel,
     required this.toLabel,
+    required this.onPickReceipt,
     required this.onRecord,
   });
 
   final DebtTransfer transfer;
   final String fromLabel;
   final String toLabel;
-  final Future<void> Function(double amount) onRecord;
+  final PaymentReceiptPicker onPickReceipt;
+  final Future<void> Function(_PaymentDetailsInput input) onRecord;
 
   @override
   State<_GuestSettlementSheet> createState() => _GuestSettlementSheetState();
@@ -786,6 +993,9 @@ class _GuestSettlementSheet extends StatefulWidget {
 
 class _GuestSettlementSheetState extends State<_GuestSettlementSheet> {
   late final TextEditingController _amountController;
+  final TextEditingController _noteController = TextEditingController();
+  PaymentMethod _selectedMethod = PaymentMethod.cash;
+  String? _localReceiptPath;
   bool _isSubmitting = false;
 
   int get _totalDebtKurus => DebtSimplifier.toKurus(widget.transfer.amount);
@@ -801,7 +1011,14 @@ class _GuestSettlementSheetState extends State<_GuestSettlementSheet> {
   @override
   void dispose() {
     _amountController.dispose();
+    _noteController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickReceipt() async {
+    final path = await widget.onPickReceipt();
+    if (path == null || !mounted) return;
+    setState(() => _localReceiptPath = path);
   }
 
   int? get _enteredKurus {
@@ -827,7 +1044,16 @@ class _GuestSettlementSheetState extends State<_GuestSettlementSheet> {
     if (kurus == null || _validationError != null || _isSubmitting) return;
     setState(() => _isSubmitting = true);
     try {
-      await widget.onRecord(DebtSimplifier.fromKurus(kurus));
+      await widget.onRecord(
+        _PaymentDetailsInput(
+          amount: DebtSimplifier.fromKurus(kurus),
+          paymentMethod: _selectedMethod,
+          paymentNote: _noteController.text.trim().isEmpty
+              ? null
+              : _noteController.text.trim(),
+          localReceiptPath: _localReceiptPath,
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -954,6 +1180,16 @@ class _GuestSettlementSheetState extends State<_GuestSettlementSheet> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
+            _PaymentMethodAndReceiptFields(
+              selectedMethod: _selectedMethod,
+              onMethodChanged: (method) =>
+                  setState(() => _selectedMethod = method),
+              noteController: _noteController,
+              receiptPath: _localReceiptPath,
+              onPickReceipt: _pickReceipt,
+              onClearReceipt: () => setState(() => _localReceiptPath = null),
+            ),
+            const SizedBox(height: AppSpacing.lg),
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
               onPressed: (errorText != null || _isSubmitting) ? null : _submit,
@@ -981,12 +1217,14 @@ class _IbanPaymentSheet extends StatefulWidget {
   const _IbanPaymentSheet({
     required this.transfer,
     required this.creditorProfile,
+    required this.onPickReceipt,
     required this.onMarkPaid,
   });
 
   final DebtTransfer transfer;
   final UserProfile? creditorProfile;
-  final Future<void> Function(double amount) onMarkPaid;
+  final PaymentReceiptPicker onPickReceipt;
+  final Future<void> Function(_PaymentDetailsInput input) onMarkPaid;
 
   @override
   State<_IbanPaymentSheet> createState() => _IbanPaymentSheetState();
@@ -994,6 +1232,9 @@ class _IbanPaymentSheet extends StatefulWidget {
 
 class _IbanPaymentSheetState extends State<_IbanPaymentSheet> {
   late final TextEditingController _amountController;
+  final TextEditingController _noteController = TextEditingController();
+  PaymentMethod _selectedMethod = PaymentMethod.transfer;
+  String? _localReceiptPath;
   bool _isSubmitting = false;
 
   int get _totalDebtKurus => DebtSimplifier.toKurus(widget.transfer.amount);
@@ -1009,7 +1250,14 @@ class _IbanPaymentSheetState extends State<_IbanPaymentSheet> {
   @override
   void dispose() {
     _amountController.dispose();
+    _noteController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickReceipt() async {
+    final path = await widget.onPickReceipt();
+    if (path == null || !mounted) return;
+    setState(() => _localReceiptPath = path);
   }
 
   int? get _enteredKurus {
@@ -1035,7 +1283,16 @@ class _IbanPaymentSheetState extends State<_IbanPaymentSheet> {
     if (kurus == null || _validationError != null || _isSubmitting) return;
     setState(() => _isSubmitting = true);
     try {
-      await widget.onMarkPaid(DebtSimplifier.fromKurus(kurus));
+      await widget.onMarkPaid(
+        _PaymentDetailsInput(
+          amount: DebtSimplifier.fromKurus(kurus),
+          paymentMethod: _selectedMethod,
+          paymentNote: _noteController.text.trim().isEmpty
+              ? null
+              : _noteController.text.trim(),
+          localReceiptPath: _localReceiptPath,
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -1155,6 +1412,16 @@ class _IbanPaymentSheetState extends State<_IbanPaymentSheet> {
               creditorProfile: creditorProfile,
               amountKurus: validPayKurus,
               amountEnabled: errorText == null,
+            ),
+            const SizedBox(height: 14),
+            _PaymentMethodAndReceiptFields(
+              selectedMethod: _selectedMethod,
+              onMethodChanged: (method) =>
+                  setState(() => _selectedMethod = method),
+              noteController: _noteController,
+              receiptPath: _localReceiptPath,
+              onPickReceipt: _pickReceipt,
+              onClearReceipt: () => setState(() => _localReceiptPath = null),
             ),
             const SizedBox(height: 14),
             FilledButton.icon(

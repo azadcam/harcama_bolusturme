@@ -1,3 +1,4 @@
+import 'payment_method.dart';
 import 'shared_group.dart';
 
 enum SettlementRequestStatus {
@@ -29,6 +30,9 @@ class SettlementRequest {
     required this.status,
     required this.createdAt,
     this.resolvedAt,
+    this.paymentMethod = PaymentMethod.transfer,
+    this.paymentNote,
+    this.paymentReceiptPath,
   });
 
   final String id;
@@ -39,6 +43,9 @@ class SettlementRequest {
   final SettlementRequestStatus status;
   final DateTime createdAt;
   final DateTime? resolvedAt;
+  final PaymentMethod paymentMethod;
+  final String? paymentNote;
+  final String? paymentReceiptPath;
 
   factory SettlementRequest.fromMap(Map<String, dynamic> map) {
     return SettlementRequest(
@@ -54,6 +61,14 @@ class SettlementRequest {
       resolvedAt: map['resolved_at'] == null
           ? null
           : DateTime.tryParse(map['resolved_at'] as String),
+      paymentMethod: PaymentMethod.fromValue(map['payment_method'] as String?),
+      paymentNote: (map['payment_note'] as String?)?.trim().isEmpty == true
+          ? null
+          : (map['payment_note'] as String?)?.trim(),
+      paymentReceiptPath:
+          (map['payment_receipt_path'] as String?)?.trim().isEmpty == true
+          ? null
+          : (map['payment_receipt_path'] as String?)?.trim(),
     );
   }
 
@@ -67,6 +82,9 @@ class SettlementRequest {
       status: status.value,
       createdAt: createdAt,
       resolvedAt: resolvedAt,
+      paymentMethod: paymentMethod,
+      paymentNote: paymentNote,
+      paymentReceiptPath: paymentReceiptPath,
     );
   }
 }

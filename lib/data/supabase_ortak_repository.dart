@@ -9,6 +9,7 @@ import '../models/activity_log.dart';
 import '../models/expense_history.dart';
 import '../models/friendship.dart';
 import '../models/guest_claim_request.dart';
+import '../models/payment_method.dart';
 import '../models/recurring_expense.dart';
 import '../models/settlement_request.dart';
 import '../models/shared_group.dart';
@@ -81,6 +82,7 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }
 
   static const String _receiptsBucket = 'receipts';
+  static const String _paymentReceiptsBucket = 'payment_receipts';
 
   @override
   String? get currentUserId => _overrideUserId ?? _client?.auth.currentUser?.id;
@@ -1038,11 +1040,65 @@ class SupabaseOrtakRepository implements OrtakRepository {
   }
 
   @override
+  Future<String?> uploadPaymentReceiptImage({
+    required String groupId,
+    required String localFilePath,
+  }) async {
+    final file = File(localFilePath);
+    if (!file.existsSync()) return null;
+
+    try {
+      final ext = p.extension(localFilePath).toLowerCase();
+      final safeExt = (ext == '.png' || ext == '.webp') ? ext : '.jpg';
+      final objectPath =
+          '$groupId/${DateTime.now().millisecondsSinceEpoch}$safeExt';
+      await _requireClient.storage
+          .from(_paymentReceiptsBucket)
+          .upload(objectPath, file);
+      return objectPath;
+    } catch (error, stackTrace) {
+      throw OrtakErrorMapper.map(
+        error,
+        stackTrace,
+        context: 'uploadPaymentReceiptImage',
+        fallbackMessage: 'Dekont görseli yüklenemedi. Ödeme bildirimini dekontsuz göndermeyi deneyebilirsiniz.',
+      );
+    }
+  }
+
+  @override
+  Future<String?> resolvePaymentReceiptUrl(String? storedPathOrUrl) async {
+    if (storedPathOrUrl == null || storedPathOrUrl.trim().isEmpty) return null;
+    if (storedPathOrUrl.startsWith('http://') ||
+        storedPathOrUrl.startsWith('https://')) {
+      return storedPathOrUrl;
+    }
+    if (File(storedPathOrUrl).existsSync()) {
+      return storedPathOrUrl;
+    }
+    try {
+      return await _requireClient.storage
+          .from(_paymentReceiptsBucket)
+          .createSignedUrl(storedPathOrUrl, 3600);
+    } catch (error, stackTrace) {
+      OrtakErrorMapper.logError(
+        error,
+        stackTrace,
+        context: 'resolvePaymentReceiptUrl',
+      );
+      return null;
+    }
+  }
+
+  @override
   Future<void> createSettlementRequest({
     required String groupId,
     required String fromMemberId,
     required String toMemberId,
     required double amount,
+    PaymentMethod paymentMethod = PaymentMethod.transfer,
+    String? paymentNote,
+    String? paymentReceiptPath,
   }) async {
     final amountKurus = DebtSimplifier.toKurus(amount);
     if (amountKurus <= 0) {
@@ -1051,6 +1107,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         type: OrtakErrorType.validation,
       );
     }
+    final normalizedNote = paymentNote == null || paymentNote.trim().isEmpty
+        ? null
+        : paymentNote.trim();
+    final normalizedReceiptPath =
+        paymentReceiptPath == null || paymentReceiptPath.trim().isEmpty
+        ? null
+        : paymentReceiptPath.trim();
     try {
       await _rpc(
         'create_settlement_request',
@@ -1059,6 +1122,9 @@ class SupabaseOrtakRepository implements OrtakRepository {
           'p_from_member_id': fromMemberId,
           'p_to_member_id': toMemberId,
           'p_amount': DebtSimplifier.fromKurus(amountKurus),
+          'p_payment_method': paymentMethod.value,
+          'p_payment_note': normalizedNote,
+          'p_payment_receipt_path': normalizedReceiptPath,
         },
       );
     } catch (error, stackTrace) {
@@ -1111,6 +1177,9 @@ class SupabaseOrtakRepository implements OrtakRepository {
     required String fromMemberId,
     required String toMemberId,
     required double amount,
+    PaymentMethod paymentMethod = PaymentMethod.transfer,
+    String? paymentNote,
+    String? paymentReceiptPath,
   }) async {
     final amountKurus = DebtSimplifier.toKurus(amount);
     if (amountKurus <= 0) {
@@ -1119,6 +1188,13 @@ class SupabaseOrtakRepository implements OrtakRepository {
         type: OrtakErrorType.validation,
       );
     }
+    final normalizedNote = paymentNote == null || paymentNote.trim().isEmpty
+        ? null
+        : paymentNote.trim();
+    final normalizedReceiptPath =
+        paymentReceiptPath == null || paymentReceiptPath.trim().isEmpty
+        ? null
+        : paymentReceiptPath.trim();
     try {
       final result = await _rpc(
         'record_guest_settlement',
@@ -1127,6 +1203,9 @@ class SupabaseOrtakRepository implements OrtakRepository {
           'p_from_member_id': fromMemberId,
           'p_to_member_id': toMemberId,
           'p_amount': DebtSimplifier.fromKurus(amountKurus),
+          'p_payment_method': paymentMethod.value,
+          'p_payment_note': normalizedNote,
+          'p_payment_receipt_path': normalizedReceiptPath,
         },
       );
       return result?.toString() ?? '';

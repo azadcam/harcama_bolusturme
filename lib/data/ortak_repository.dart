@@ -1,5 +1,6 @@
 import '../models/activity_log.dart';
 import '../models/friendship.dart';
+import '../models/payment_method.dart';
 import '../models/recurring_expense.dart';
 import '../models/shared_group.dart';
 import '../models/user_profile.dart';
@@ -134,12 +135,20 @@ abstract class OrtakRepository {
     required String expenseId,
   });
 
-  // İki Aşamalı Mahsuplaşma Talepleri
+  // İki Aşamalı Mahsuplaşma Talepleri ve Dekont Depolama
+  Future<String?> uploadPaymentReceiptImage({
+    required String groupId,
+    required String localFilePath,
+  });
+  Future<String?> resolvePaymentReceiptUrl(String? storedPathOrUrl);
   Future<void> createSettlementRequest({
     required String groupId,
     required String fromMemberId,
     required String toMemberId,
     required double amount,
+    PaymentMethod paymentMethod = PaymentMethod.transfer,
+    String? paymentNote,
+    String? paymentReceiptPath,
   });
   Future<void> approveSettlementRequest(String requestId);
   Future<void> rejectSettlementRequest(String requestId);
@@ -148,6 +157,9 @@ abstract class OrtakRepository {
     required String fromMemberId,
     required String toMemberId,
     required double amount,
+    PaymentMethod paymentMethod = PaymentMethod.transfer,
+    String? paymentNote,
+    String? paymentReceiptPath,
   });
   Future<void> cancelSettlement({
     required String groupId,

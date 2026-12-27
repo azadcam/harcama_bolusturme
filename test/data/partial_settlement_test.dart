@@ -133,6 +133,9 @@ void main() {
           'p_from_member_id': 'm1',
           'p_to_member_id': 'm2',
           'p_amount': 40.0,
+          'p_payment_method': 'transfer',
+          'p_payment_note': null,
+          'p_payment_receipt_path': null,
         });
       },
     );
@@ -182,7 +185,9 @@ void main() {
         expect(find.text('60,00 ₺'), findsOneWidget);
         expect(find.text('Kısmi Ödemeyi Onaya Gönder'), findsOneWidget);
 
-        await tester.tap(find.text('Kısmi Ödemeyi Onaya Gönder'));
+        final partialSubmit = find.text('Kısmi Ödemeyi Onaya Gönder');
+        await tester.ensureVisible(partialSubmit);
+        await tester.tap(partialSubmit);
         await tester.pumpAndSettle();
 
         // Hesaplaşma sekmesinde Kısmi Ödeme etiketi görünür
